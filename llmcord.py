@@ -423,14 +423,12 @@ async def reply_to(new_msg: discord.Message, config: dict[str, Any], received_at
         model_text = bee.PANIC_TEXT[lang]
         viewer.stage("reply", "running", text=f"{model_text} [{panic_sound}]")
         try:
-            async with new_msg.channel.typing():
-                if (wait := config.get("min_reply_delay", 0) - (asyncio.get_running_loop().time() - received_at)) > 0:
-                    await asyncio.sleep(wait)
-                try:
-                    response_msg = await voice.reply(new_msg, panic_sound)
-                except discord.HTTPException as e:  # e.g. no "Send Voice Messages" permission there: a plain audio file
-                    logging.warning(f"Voice message failed ({e}), sending the sound as a file")
-                    response_msg = await new_msg.reply(file=discord.File(panic_sound))
+            # Sent right away, no min_reply_delay: panic is instant
+            try:
+                response_msg = await voice.reply(new_msg, panic_sound)
+            except discord.HTTPException as e:  # e.g. no "Send Voice Messages" permission there: a plain audio file
+                logging.warning(f"Voice message failed ({e}), sending the sound as a file")
+                response_msg = await new_msg.reply(file=discord.File(panic_sound))
             response_msgs.append(response_msg)
             msg_nodes[response_msg.id] = MsgNode(text=model_text, parent_msg=new_msg)
         except Exception as e:

@@ -109,7 +109,7 @@ after the satellite (outside its deadline) and still under "typing...":
 
 The router answers `"panic": true` when the newest message threatens her with a slipper, swatter, rolled newspaper,
 jar, net or bug spray (mentions and questions don't count). Then llmcord skips drawing and the model and replies with
-`panic_sound` as a voice message after `min_reply_delay`. `python voice.py sounds/panic.mp3` (needs ffmpeg) writes
+`panic_sound` as a voice message right away (no `min_reply_delay`). `python voice.py sounds/panic.mp3` (needs ffmpeg) writes
 `panic.ogg` and `panic.json`. discord.py can't send voice messages, so `voice.reply()` uses the raw HTTP route (flag
 8192); on an HTTP error it sends the .ogg as a file. Her MsgNode gets `bee.PANIC_TEXT`.
 
