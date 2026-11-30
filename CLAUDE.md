@@ -88,7 +88,8 @@ The router's `draw` is the request in English with "it"/"same" resolved and any 
 after the satellite (outside its deadline) and still under "typing...":
 1. prompt: `writer` (DeepSeek :vision, `reasoning_effort: low`) gets the request, the last 4 turns, the images of the
    newest and replied-to message, and the search fact if any; answers `{prompt, aspect_ratio, caption}` or `{refuse}`
-2. draw: `model` through OpenRouter's Images API (Recraft v4.1 Flash; `free_model` first)
+2. draw: `model` through OpenRouter's Images API (Recraft v4.1 Flash; an optional `free_model` first, unset since
+   OpenRouter dropped the `:free` one in 2026-11)
 3. note: "you can draw and change pictures, you did it... it shows: {caption}", placed after the newest message
    (`final_notes`); before the speaker hint she sometimes ignored it. Refusal, error, moderation block and
    `per_user_per_hour` each get their own note.
@@ -98,6 +99,8 @@ after the satellite (outside its deadline) and still under "typing...":
   whose moderation 400s on some obscene words; they're still drawn right. Stars, lookalike letters, diacritics and leet
   garbled the text. HTTP 400 moderation from the free model raises `ModerationError` and skips the paid one.
 - Writer empty after spending `max_tokens` on reasoning: retried once without reasoning.
+- Writer: `response_format: json_object` (it used to leave quotes in the prompt unescaped, losing the drawing);
+  `writer_read_timeout: 15` so a hung Mistral leaves `writer_fallback` time within `writer_timeout: 30`.
 - People it doesn't know: it makes up a fitting look (caption "так я представляю..."); a name to *write* on the picture
   comes from the chat or the picture, never guessed from a face or taken from the requester's nick.
 - Style: `style:` is a hyperrealistic photo; cartoon/meme characters become flesh-and-blood versions ("not a toy,

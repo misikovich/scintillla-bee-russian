@@ -107,9 +107,15 @@ imagegen:
   writer_params:
     reasoning_effort: low
     max_tokens: 4000
+    # strict JSON: without it the writer now and then left quotes unescaped ("adidass" on the chest) and the drawing was lost
+    response_format:
+      type: json_object
   # when `writer` fails (fallback.py); writer_fallback_params are merged over writer_params (reasoning_effort works there too)
   writer_fallback: openrouter/deepseek/deepseek-v4.1-flash-1017:vision
   writer_fallback_params: {}
+  # seconds `writer` may take before `writer_fallback` gets the request (Mistral once hung all of writer_timeout);
+  # it usually answers in 1.5-9 s
+  writer_read_timeout: 15
   writer_timeout: 30
   model: openrouter/recraft/recraft-v4.1-flash-v2
   # optional: a model tried first for every picture (e.g. a `:free` one), `model` draws when it fails.
