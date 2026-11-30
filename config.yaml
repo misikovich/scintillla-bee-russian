@@ -109,10 +109,10 @@ imagegen:
   writer_fallback_params: {}
   writer_timeout: 30
   model: openrouter/recraft/recraft-v4.1-flash-v2
-  # tried first for every picture (free, 50 requests/day); when it fails (429 once those are used up) `model` draws,
-  # silently. Delete the line to always use `model`
-  free_model: openrouter/recraft/recraft-v4.1-flash-v2:free
-  free_timeout: 20
+  # optional: a model tried first for every picture (e.g. a `:free` one), `model` draws when it fails.
+  # OpenRouter dropped recraft-v4.1-flash-v2:free (404) in 2026-11
+  # free_model: openrouter/recraft/...:free
+  # free_timeout: 20
   image_timeout: 60
   # used when the request names no style
   style: a hyperrealistic photo, real camera, real light, detailed skin, hair, fur and fabric textures, shallow depth of field.
