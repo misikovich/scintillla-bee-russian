@@ -227,11 +227,12 @@ async def reply_to(new_msg: discord.Message, config: dict[str, Any], received_at
     model_parameters = dict(config["models"].get(provider_slash_model) or {})
     # Fallback API (fallback.py): the same request to another model when this one fails
     fallback_model, fallback_params = model_parameters.pop("fallback", None), model_parameters.pop("fallback_params", None)
+    read_timeout = model_parameters.pop("read_timeout", None)
 
     extra_headers = provider_config.get("extra_headers")
     extra_query = provider_config.get("extra_query")
     extra_body = (provider_config.get("extra_body") or {}) | model_parameters or None
-    model_tries = fallback.attempts(provider_slash_model, extra_body, fallback_model, fallback_params, config["providers"])
+    model_tries = fallback.attempts(provider_slash_model, extra_body, fallback_model, fallback_params, config["providers"], read_timeout)
 
     accept_images = any(x in provider_slash_model.lower() for x in VISION_MODEL_TAGS)
 

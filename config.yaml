@@ -72,6 +72,9 @@ models:
     fallback_params:
       reasoning:
         enabled: false
+    # seconds Mistral may go silent (before the first chunk or between chunks) before that try fails; before the first
+    # chunk that means `fallback` answers instead (Mistral once took 55 s for a 64-token reply). 60 s if unset
+    read_timeout: 8
 
 # Satellite ("dynamic context", satellite.py): before she answers, this model decides whether the newest message needs a
 # web search; if so it summarizes the results into a note for her reply. Within `timeout` seconds or she answers without

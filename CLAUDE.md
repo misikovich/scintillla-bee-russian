@@ -55,7 +55,8 @@ MiniCPM) was removed in 2026-11 and lives only in git history. See `SCINTILLA.md
 OpenRouter (`OPENROUTER_API_KEY`, the same DeepSeek) is the fallback for her model (`fallback:`/`fallback_params:` in
 its `models:` entry), the satellite (`fallback:` in `satellite:`) and the draw writer (`writer_fallback:`). Any error
 falls back; the first model has no retries and a 5 s connect timeout (`attempt_timeout: 4` for the satellite). Her
-stream falls back only before its first chunk. OpenRouter needs `reasoning: {enabled: false}` (it reasons by default and
+stream falls back only before its first chunk. Her model has `read_timeout: 8` (Mistral once stalled 55 s on a reply), so silence
+before the first chunk falls back too; a stall mid-reply errors. OpenRouter needs `reasoning: {enabled: false}` (it reasons by default and
 eats max_tokens). Logged as "... falling back to".
 
 ## Satellite (satellite.py)
