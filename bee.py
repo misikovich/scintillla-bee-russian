@@ -89,13 +89,16 @@ CHUNK_RUN_RE = re.compile(r"(\S{1,12}[\s,.!~-]*?)\1{4,}")
 URL_RE = re.compile(r"https?://\S+")
 
 
-def still_image(data: bytes, content_type: str, max_side: int = 1568, max_bytes: int = 4 << 20) -> tuple[bytes, str]:
-    """An image the model takes: an animated GIF becomes its middle frame (Mistral 400s on animated GIFs, and a 16 MB one took
-    it 23-33 s to refuse, 2026-11-21), and a big one is scaled down to JPEG. Anything Pillow can't read is passed as is."""
+def still_image(data: bytes, content_type: str, max_side: int = 1024, max_bytes: int = 512 << 10) -> tuple[bytes, str]:
+    """An image the model takes: a small JPEG. An animated GIF becomes its middle frame (Mistral 400s on animated GIFs, and a
+    16 MB one took it 23-33 s to refuse, 2026-11-21). Anything else that isn't already a small JPEG is scaled down and
+    re-encoded: her own 1344 px drawings come as 1.4 MB WEBP, which took Mistral 18-20 s (past `read_timeout`, so every
+    follow-up on a drawing fell back to OpenRouter); as a 1024 px JPEG it's 1.5-2 s and the text on it still reads.
+    Anything Pillow can't read is passed as is."""
     try:
         img = Image.open(io.BytesIO(data))
         animated = getattr(img, "is_animated", False)
-        if not animated and len(data) <= max_bytes and max(img.size) <= max_side:
+        if img.format == "JPEG" and len(data) <= max_bytes and max(img.size) <= max_side:
             return data, content_type
         if animated:
             img.seek(img.n_frames // 2)
@@ -104,7 +107,7 @@ def still_image(data: bytes, content_type: str, max_side: int = 1568, max_bytes:
         frame.paste(img, mask=img)
         frame.thumbnail((max_side, max_side))
         out = io.BytesIO()
-        frame.save(out, "JPEG", quality=90)
+        frame.save(out, "JPEG", quality=85)
         return out.getvalue(), "image/jpeg"
     except Exception:
         return data, content_type
@@ -143,6 +146,10 @@ FAKE_IMAGE_RE = re.compile(
     r"|\(\s*(?:картинка|изображение|image|picture)\s*:[^)\n]{10,}\)?",
     re.I,
 )
+# OpenRouter's DeepSeek (the fallback) adds a caption of the drawing in Chinese ("*图片：五个男生在挥手...*") and once the
+# writer's JSON ("```json {"prompt": ...}```"), 2026-12-04; it then spread to follow-ups like the rest.
+CJK_CAPTION_RE = re.compile(r"\*[^*\n]*[\u3040-\u30ff\u3400-\u9fff\uff01-\uff5e][^*\n]*\*")
+PROMPT_JSON_RE = re.compile(r"```(?:json)?\s*\{[^`]*?\"(?:prompt|caption|aspect_ratio)\"[^`]*?\}\s*```", re.I)
 
 
 def strip_fake_images(text: str) -> str:
@@ -150,6 +157,8 @@ def strip_fake_images(text: str) -> str:
     text = MD_IMAGE_RE.sub("", text)
     text = ATTACH_ACTION_RE.sub("", text)
     text = FAKE_IMAGE_RE.sub("", text)
+    text = CJK_CAPTION_RE.sub("", text)
+    text = PROMPT_JSON_RE.sub("", text)
     return re.sub(r"\n{3,}", "\n\n", text).strip()
 
 

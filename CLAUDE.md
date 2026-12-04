@@ -44,10 +44,13 @@ MiniCPM) was removed in 2026-11 and lives only in git history. See `SCINTILLA.md
   It's conditional on purpose: keyword-based "not rude" made her sweet to insults the keywords miss.
 - Images: `:vision` tells llmcord the model takes images (stripped before the API call); `max_images: 2`,
   `max_chain_images` caps the total resent across a chain. `bee.still_image()` sends an animated GIF's middle frame as
-  JPEG (Mistral 400s on animated GIFs, slowly) and scales down images over 1568 px or 4 MB. Stickers aren't sent; a
+  JPEG (Mistral 400s on animated GIFs, slowly) and re-encodes any other image that isn't a small JPEG, her own drawings
+  too, as a JPEG of at most 1024 px (a 1.4 MB WEBP drawing took Mistral 18-20 s, past `read_timeout`, so every
+  follow-up on a drawing fell back to OpenRouter). Stickers aren't sent; a
   sticker-only or (with images off) image-only message reaches her as a short placeholder note, since empty she answered "<".
-- `bee.strip_fake_images()` removes made-up image links and "[Изображение: ...]"-style placeholders from her replies
-  and her earlier turns (they spread across follow-ups).
+- `bee.strip_fake_images()` removes made-up image links, "[Изображение: ...]"-style placeholders, and the Chinese
+  "*图片：...*" captions and writer JSON that OpenRouter's DeepSeek adds, from her replies and her earlier turns (they
+  spread across follow-ups).
 - `history_since` (ISO time): older messages are left out of every reply chain. `msg_nodes` is in memory only.
 
 ## Fallback (fallback.py)

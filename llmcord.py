@@ -518,7 +518,8 @@ async def reply_to(new_msg: discord.Message, config: dict[str, Any], received_at
                 node.text = model_text or "".join(response_contents)
                 if drawing and drawing["image"] and response_msg == response_msgs[0]:
                     node.drawing = drawing["prompt"]
-                    node.images = [dict(type="image_url", image_url=dict(url=f"data:{drawing['media_type']};base64,{b64encode(drawing['image']).decode()}"))]
+                    data, media_type = bee.still_image(drawing["image"], drawing["media_type"])
+                    node.images = [dict(type="image_url", image_url=dict(url=f"data:{media_type};base64,{b64encode(data).decode()}"))]
             finally:
                 if node.lock.locked():
                     node.lock.release()
