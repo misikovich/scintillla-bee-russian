@@ -19,7 +19,8 @@ See `SCINTILLA.md` for setup.
 - `docs/how-it-works.svg`: the README's diagram (hand-written SVG, light/dark via `prefers-color-scheme`; keep it generic,
   no host names/IPs). Check with `rsvg-convert -w 1440 x.svg -o /tmp/x.png`
 - `config.yaml`: settings, hot-reloaded on every message (`*_env` keys read env vars)
-- `.env`: tokens and keys (never commit; `.gitignore` is a whitelist). Keep host names, IPs,
+- `.env`: tokens and keys, incl. separate OpenRouter keys for the LLM (`OPENROUTER_API_KEY`) and drawing
+  (`OPENROUTER_IMAGE_API_KEY`) (never commit; `.gitignore` is a whitelist). Keep host names, IPs,
   tailnet URLs and chat members' names/nicks out of the repo.
 
 ## Run
@@ -95,7 +96,8 @@ after the satellite (outside its deadline) and still under "typing...":
 1. prompt: `writer` (DeepSeek :vision, `reasoning_effort: low`) gets the request, the last 4 turns, the images of the
    newest and replied-to message, and the search fact if any; answers `{prompt, aspect_ratio, caption}` or `{refuse}`
 2. draw: `model` through OpenRouter's Images API (Recraft v4.1 Flash; an optional `free_model` first, unset since
-   OpenRouter dropped the `:free` one in 2026-11)
+   OpenRouter dropped the `:free` one in 2026-11). It's on the `openrouter_images` provider, with its own key
+   `OPENROUTER_IMAGE_API_KEY`, so drawing spends apart from the LLM calls (`OPENROUTER_API_KEY`)
 3. note: "you can draw and change pictures, you did it... it shows: {caption}", placed after the newest message
    (`final_notes`); before the speaker hint she sometimes ignored it. Refusal, error, moderation block and
    `per_user_per_hour` each get their own note.

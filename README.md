@@ -94,7 +94,7 @@ You need:
 - a Discord application with a bot token (see [SCINTILLA.md](SCINTILLA.md#discord-setup))
 - an OpenAI-compatible endpoint with a chat model (with vision if you want her to see images)
 - optionally, a Tavily or Exa key for search (without one she uses the bundled SearXNG)
-- optionally, an OpenRouter key (`OPENROUTER_API_KEY`) for drawing and/or LLM fallback
+- optionally, OpenRouter keys for drawing (`OPENROUTER_IMAGE_API_KEY`) and/or the LLM or its fallback (`OPENROUTER_API_KEY`)
 - optionally, `ffmpeg` on your host if you want to convert your own `panic_sound` (`python voice.py sounds/panic.mp3`)
 
 ```sh

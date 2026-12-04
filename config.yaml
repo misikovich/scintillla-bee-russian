@@ -46,10 +46,15 @@ permissions:
     blocked_ids: []
 
 providers:
-  # OpenRouter: her model, the satellite, the draw writer and image generation
+  # OpenRouter: her model, the satellite and the draw writer
   openrouter:
     base_url: https://openrouter.ai/api/v1
     api_key_env: OPENROUTER_API_KEY
+
+  # OpenRouter again, with its own key: image generation only (imagegen `model`), so its spending is separate
+  openrouter_images:
+    base_url: https://openrouter.ai/api/v1
+    api_key_env: OPENROUTER_IMAGE_API_KEY
 
 models:
   # The first model is the default (read at startup, so restart after reordering); /model switches, admins only.
@@ -104,10 +109,10 @@ imagegen:
   # seconds `writer` may take before it's retried (or falls back); it usually answers in 1.5-3 s
   writer_read_timeout: 15
   writer_timeout: 30
-  model: openrouter/recraft/recraft-v4.1-flash-v2
+  model: openrouter_images/recraft/recraft-v4.1-flash-v2
   # optional: a model tried first for every picture (e.g. a `:free` one), `model` draws when it fails.
   # OpenRouter dropped recraft-v4.1-flash-v2:free (404) in 2026-11
-  # free_model: openrouter/recraft/...:free
+  # free_model: openrouter_images/recraft/...:free
   # free_timeout: 20
   image_timeout: 60
   # used when the request names no style

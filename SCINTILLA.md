@@ -10,7 +10,7 @@ Russian; both were removed on 2026-11-13 (see git history).
 1. [Developer Portal](https://discord.com/developers/applications) → **New Application** → name it `scintilla bee`.
 2. **Bot** tab: upload the avatar, **Reset Token** (copy it), enable **Message Content Intent**.
 3. **General Information**: copy the **Application ID**.
-4. `cp .env.example .env` and fill in both values, plus `OPENROUTER_API_KEY`.
+4. `cp .env.example .env` and fill in both values, plus `OPENROUTER_API_KEY` (the LLM) and `OPENROUTER_IMAGE_API_KEY` (drawing).
 5. Start the bot, then open the invite URL it logs on startup (`docker compose logs bot`).
 
 ## Run
@@ -51,8 +51,8 @@ thing has an 8 s deadline (restarted when a call falls back, if `fallback:` is s
 ## Drawing
 
 The satellite's router also spots requests to draw or to change a picture. `imagegen.py` (`imagegen:` in `config.yaml`)
-then has DeepSeek (vision, low reasoning) write an image prompt, Recraft v4.1 Flash on OpenRouter (`OPENROUTER_API_KEY`
-in `.env`, the free variant) draws it, and the picture is attached to her reply. About 3 s for a new drawing,
+then has DeepSeek (vision, low reasoning) write an image prompt, Recraft v4.1 Flash on OpenRouter
+(`OPENROUTER_IMAGE_API_KEY` in `.env`) draws it, and the picture is attached to her reply. About 3 s for a new drawing,
 about 5 s for a change. An attached picture is redrawn from its description: Recraft can't edit images. Limited to
 `per_user_per_hour` drawings per person; past that, or on an error or refusal, she says so instead.
 
