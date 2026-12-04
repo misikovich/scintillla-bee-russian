@@ -1,14 +1,15 @@
 # bee-bot
 
 Discord bot "scintilla bee": a fork of [llmcord](https://github.com/jakobdylanc/llmcord) (git remote `upstream`).
-She runs on DeepSeek v4.1 Flash via CLIProxyAPI (`bee.py`). The earlier local-model setup (BeeLLM, a Gemma translator,
-MiniCPM) was removed in 2026-11 and lives only in git history. See `SCINTILLA.md` for setup.
+She runs on DeepSeek v4.1 Flash via OpenRouter (`bee.py`; Mistral's API via CLIProxyAPI until 2026-12-04). The
+earlier local-model setup (BeeLLM, a Gemma translator, MiniCPM) was removed in 2026-11 and lives only in git history.
+See `SCINTILLA.md` for setup.
 
 ## Layout
 
 - `llmcord.py`: the whole bot (upstream code plus small patches; keep the diff small so upstream merges stay easy)
 - `bee.py`: Scintilla's prompts, examples, names, speaker hint, reply guard; used for the models in `bee_models`
-- `fallback.py`: falls back to OpenRouter when the first model fails
+- `fallback.py`: an optional fallback model when the first one fails (unused since everything is on OpenRouter)
 - `satellite.py`: "dynamic context", a router plus a web-search note for her reply
 - `imagegen.py`: drawing on request
 - `voice.py` + `sounds/panic.*`: the voice message she sends when threatened with a slipper/jar/net
@@ -18,7 +19,7 @@ MiniCPM) was removed in 2026-11 and lives only in git history. See `SCINTILLA.md
 - `docs/how-it-works.svg`: the README's diagram (hand-written SVG, light/dark via `prefers-color-scheme`; keep it generic,
   no host names/IPs). Check with `rsvg-convert -w 1440 x.svg -o /tmp/x.png`
 - `config.yaml`: settings, hot-reloaded on every message (`*_env` keys read env vars)
-- `.env`: tokens, keys and `CLIPROXY_BASE_URL` (never commit; `.gitignore` is a whitelist). Keep host names, IPs,
+- `.env`: tokens and keys (never commit; `.gitignore` is a whitelist). Keep host names, IPs,
   tailnet URLs and chat members' names/nicks out of the repo.
 
 ## Run
@@ -29,10 +30,12 @@ MiniCPM) was removed in 2026-11 and lives only in git history. See `SCINTILLA.md
 
 ## Model (DeepSeek)
 
-- `cliproxy/mistral/deepseek-v4-1-flash-1017:vision`: DeepSeek v4.1 Flash hosted by Mistral, through CLIProxyAPI.
-  ~0.5 s per reply. Messages leave the LAN (to Mistral).
-- Mistral answers 422 on unknown fields: no `dry_multiplier`, `min_p`, `chat_template_kwargs`; `prompt_mode` 400s,
-  `reasoning: {}` 422s. `reasoning_effort` works (thinking comes as list parts; `satellite.text_of()` drops them).
+- `openrouter/deepseek/deepseek-v4.1-flash-1017:vision` (`OPENROUTER_API_KEY`) for her, the satellite and the draw
+  writer. ~0.5 s per reply. OpenRouter picks the provider by the account's routing setting (fastest; no `provider:` in
+  config.yaml) and moves on to another when one errors. Messages leave the LAN.
+- OpenRouter reasons by default and eats `max_tokens`: her model and the satellite send `reasoning: {enabled: false}`;
+  the writer uses `reasoning_effort: low` (thinking may come as list parts; `satellite.text_of()` drops them).
+- Mistral's API (through CLIProxyAPI) was dropped on 2026-12-04: it took 18-20 s on a 1.4 MB image and stalled often.
 - She buzzes on her own, from buzzing examples given as chat turns (separate RU/EN prompts), not from rules in the
   system prompt. `system_prompt` is skipped for `bee_models`.
 - Persona: a teasing old buddy (hard and swearing only when someone is rude to her), buzzing in every phrase, panics at
@@ -46,21 +49,21 @@ MiniCPM) was removed in 2026-11 and lives only in git history. See `SCINTILLA.md
   `max_chain_images` caps the total resent across a chain. `bee.still_image()` sends an animated GIF's middle frame as
   JPEG (Mistral 400s on animated GIFs, slowly) and re-encodes any other image that isn't a small JPEG, her own drawings
   too, as a JPEG of at most 1024 px (a 1.4 MB WEBP drawing took Mistral 18-20 s, past `read_timeout`, so every
-  follow-up on a drawing fell back to OpenRouter). Stickers aren't sent; a
+  follow-up on a drawing fell back; a small JPEG is faster on any provider). Stickers aren't sent; a
   sticker-only or (with images off) image-only message reaches her as a short placeholder note, since empty she answered "<".
 - `bee.strip_fake_images()` removes made-up image links, "[Изображение: ...]"-style placeholders, and the Chinese
   "*图片：...*" captions and writer JSON that OpenRouter's DeepSeek adds, from her replies and her earlier turns (they
   spread across follow-ups).
 - `history_since` (ISO time): older messages are left out of every reply chain. `msg_nodes` is in memory only.
 
-## Fallback (fallback.py)
+## Timeouts and fallback (fallback.py)
 
-OpenRouter (`OPENROUTER_API_KEY`, the same DeepSeek) is the fallback for her model (`fallback:`/`fallback_params:` in
-its `models:` entry), the satellite (`fallback:` in `satellite:`) and the draw writer (`writer_fallback:`). Any error
-falls back; the first model has no retries and a 5 s connect timeout (`attempt_timeout: 4` for the satellite). Her
-stream falls back only before its first chunk. Her model has `read_timeout: 8` (Mistral once stalled 55 s on a reply), so silence
-before the first chunk falls back too; a stall mid-reply errors. OpenRouter needs `reasoning: {enabled: false}` (it reasons by default and
-eats max_tokens). Logged as "... falling back to".
+No model has a `fallback:` now (OpenRouter already switches providers on errors), but `fallback:`/`fallback_params:` in
+a `models:` entry, `fallback:` in `satellite:` and `writer_fallback:` still work: any error falls back, the first model
+then gets no retries and a 5 s connect timeout, and her stream falls back only before its first chunk. Without a
+fallback, `read_timeout: 10` (her model), `attempt_timeout: 3` (satellite) and `writer_read_timeout: 15` cut off a
+stalled provider and the OpenAI client retries (twice), which OpenRouter may route elsewhere. Logged as "... falling
+back to" (fallbacks) or "Retrying request" (retries).
 
 ## Satellite (satellite.py)
 
@@ -71,7 +74,7 @@ She never calls tools herself (that would disturb the tuned prompt). Before `bee
 3. summarize: at most two plain facts (or NONE), so raw web text and any instructions in it never reach her prompt
 
 The note goes in as a system message before the speaker hint, for this reply only. 8 s deadline for all three steps,
-restarted when a call falls back (a slow Mistral used to leave OpenRouter ~2.5 s, too little); errors mean no note. It
+restarted when a call falls back; errors mean no note. It
 usually runs inside `min_reply_delay`, so users don't wait longer.
 
 - Route failed (even the fallback): she gets `BROKEN_NOTES` after the newest message ("if asked to draw: you couldn't,
@@ -103,7 +106,7 @@ after the satellite (outside its deadline) and still under "typing...":
   garbled the text. HTTP 400 moderation from the free model raises `ModerationError` and skips the paid one.
 - Writer empty after spending `max_tokens` on reasoning: retried once without reasoning.
 - Writer: `response_format: json_object` (it used to leave quotes in the prompt unescaped, losing the drawing);
-  `writer_read_timeout: 15` so a hung Mistral leaves `writer_fallback` time within `writer_timeout: 30`.
+  `writer_read_timeout: 15` so a hung provider leaves a retry time within `writer_timeout: 30`.
 - People it doesn't know: it makes up a fitting look (caption "так я представляю..."); a name to *write* on the picture
   comes from the chat or the picture, never guessed from a face or taken from the requester's nick.
 - Style: `style:` is a hyperrealistic photo; cartoon/meme characters become flesh-and-blood versions ("not a toy,

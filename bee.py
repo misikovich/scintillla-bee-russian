@@ -1,4 +1,4 @@
-"""Scintilla on DeepSeek v4.1 Flash (via CLIProxyAPI), so she answers for real (see SCINTILLA.md). Used for the models in
+"""Scintilla on DeepSeek v4.1 Flash (via OpenRouter), so she answers for real (see SCINTILLA.md). Used for the models in
 `bee_models`. The model buzzes on its own, from buzzing examples, as a teasing old buddy who knows who's who in the chat.
 
 What the prompt is built on (tested 2026-11-11):

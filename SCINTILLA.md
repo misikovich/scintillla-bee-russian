@@ -1,7 +1,7 @@
 # scintilla bee 🐝
 
 [llmcord](https://github.com/jakobdylanc/llmcord) (remote `upstream`) running Scintilla on DeepSeek v4.1 Flash
-(Mistral's API through CLIProxyAPI). Until 2026-11-11 she ran on
+through OpenRouter (Mistral's API through CLIProxyAPI until 2026-12-04). Until 2026-11-11 she ran on
 [BeeLLM-2.0-12M-Mood](https://huggingface.co/schizophyllume/BeeLLM) via llama.cpp, with a Gemma 3 4B translator for
 Russian; both were removed on 2026-11-13 (see git history).
 
@@ -10,7 +10,7 @@ Russian; both were removed on 2026-11-13 (see git history).
 1. [Developer Portal](https://discord.com/developers/applications) → **New Application** → name it `scintilla bee`.
 2. **Bot** tab: upload the avatar, **Reset Token** (copy it), enable **Message Content Intent**.
 3. **General Information**: copy the **Application ID**.
-4. `cp .env.example .env` and fill in both values, plus `CLIPROXY_BASE_URL` and `CLIPROXY_API_KEY`.
+4. `cp .env.example .env` and fill in both values, plus `OPENROUTER_API_KEY`.
 5. Start the bot, then open the invite URL it logs on startup (`docker compose logs bot`).
 
 ## Run
@@ -37,8 +37,8 @@ Docker publishes it on `127.0.0.1:8770` only. It has no auth and shows the chats
 ## The model
 
 DeepSeek v4.1 Flash buzzes on its own and answers for real: "бззбз сам заткнись, бззз. жужжу как хочу, бжжж",
-"бзз, Париж, бззз. там мёд вкусный". It's in `bee_models` in `config.yaml`, code in `bee.py`. If the proxy and Mistral are
-down, she falls back to OpenRouter (`fallback.py`).
+"бзз, Париж, бззз. там мёд вкусный". It's in `bee_models` in `config.yaml`, code in `bee.py`. OpenRouter
+picks the provider (the account's routing setting: the fastest) and moves on when one errors.
 
 ## Satellite (web search)
 
@@ -46,7 +46,7 @@ Before she answers, a second call to the same DeepSeek model (`satellite.py`, `s
 whether the newest message needs fresh facts. If so, it searches Tavily or Exa (`TAVILY_API_KEY`/`EXA_API_KEY` in `.env`)
 or the self-hosted SearXNG (the `searxng` service in `docker-compose.yaml`) and turns the results into a one- or two-sentence note for her
 reply. "кто выиграл последний чм по футболу?" → "бззз Испания, Петь, бззз. аргентинцев в допах дожали, бжжж". The whole
-thing has an 8 s deadline (restarted when it falls back to OpenRouter); on a miss or error she answers without the note. Delete the `satellite:` block to turn it off.
+thing has an 8 s deadline (restarted when a call falls back, if `fallback:` is set); on a miss or error she answers without the note. Delete the `satellite:` block to turn it off.
 
 ## Drawing
 
