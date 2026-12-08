@@ -123,8 +123,9 @@ class Painter:
     def __init__(self, cfg: dict[str, Any], providers: dict[str, Any], http: httpx.AsyncClient):
         self.writer_params = cfg.get("writer_params") or {}
         params = {k: v for k, v in self.writer_params.items() if k != "max_tokens"}
-        self.writers = fallback.attempts(cfg["writer"], params, cfg.get("writer_fallback"), cfg.get("writer_fallback_params"), providers, cfg.get("writer_read_timeout"))
-        self.retry_writers = self.without_reasoning(cfg, params, providers)
+        writer_name, writer_provs = fallback.with_override(cfg["writer"], providers, cfg.get("writer_base_url"), cfg.get("writer_api_key"), "__writer__")
+        self.writers = fallback.attempts(writer_name, params, cfg.get("writer_fallback"), cfg.get("writer_fallback_params"), writer_provs, cfg.get("writer_read_timeout"))
+        self.retry_writers = self.without_reasoning(writer_name, cfg, params, writer_provs)
         self.image_models = [self.image_endpoint(cfg[key], providers) for key in ("free_model", "model") if cfg.get(key)]
         self.free_timeout = cfg.get("free_timeout", 20)
         self.style = cfg.get("style") or DEFAULT_STYLE
@@ -132,15 +133,15 @@ class Painter:
         self.http = http
 
     @staticmethod
-    def without_reasoning(cfg: dict[str, Any], params: dict[str, Any], providers: dict[str, Any]) -> list[fallback.Attempt]:
+    def without_reasoning(writer_name: str, cfg: dict[str, Any], params: dict[str, Any], providers: dict[str, Any]) -> list[fallback.Attempt]:
         """The writer tries again with no reasoning: no `reasoning_effort` (Mistral then answers directly; it 422s on
         `reasoning: {}`), and OpenRouter, which reasons by default, gets `reasoning: {enabled: false}`."""
         plain = {k: v for k, v in params.items() if k != "reasoning_effort"}
         fallback_params = {k: v for k, v in (cfg.get("writer_fallback_params") or {}).items() if k not in ("reasoning_effort", "reasoning")}
-        if (cfg.get("writer_fallback") or "").startswith("openrouter/"):
+        if fallback.is_openrouter(cfg.get("writer_fallback"), providers):
             fallback_params["reasoning"] = dict(enabled=False)
-        tries = fallback.attempts(cfg["writer"], plain, cfg.get("writer_fallback"), fallback_params, providers, cfg.get("writer_read_timeout"))
-        if cfg["writer"].startswith("openrouter/"):
+        tries = fallback.attempts(writer_name, plain, cfg.get("writer_fallback"), fallback_params, providers, cfg.get("writer_read_timeout"))
+        if fallback.is_openrouter(writer_name, providers):
             tries[0] = (tries[0][0], tries[0][1], (tries[0][2] or {}) | dict(reasoning=dict(enabled=False)))
         return tries
 

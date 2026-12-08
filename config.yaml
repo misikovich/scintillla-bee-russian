@@ -46,7 +46,12 @@ permissions:
     blocked_ids: []
 
 providers:
-  # OpenRouter: her model, the satellite and the draw writer
+  # Venice: her model (and optional satellite/writer)
+  venice:
+    base_url: https://api.venice.ai/api/v1
+    api_key_env: VENICE_API_KEY
+
+  # OpenRouter: fallback / alternative for her model, satellite and draw writer
   openrouter:
     base_url: https://openrouter.ai/api/v1
     api_key_env: OPENROUTER_API_KEY
@@ -58,6 +63,14 @@ providers:
 
 models:
   # The first model is the default (read at startup, so restart after reordering); /model switches, admins only.
+  venice/glm-5-3-flash-uncensored:vision:
+    temperature: 0.7
+    # room for a long answer (code, a list) so it isn't cut mid-sentence; her prompt and examples keep casual replies short
+    max_tokens: 280
+    reasoning:
+      enabled: false
+    read_timeout: 10
+
   # DeepSeek v4.1 Flash through OpenRouter (since 2026-12-04; Mistral's API via CLIProxyAPI before that, dropped after
   # it took 18-20 s on images). OpenRouter picks the provider (by the account's routing setting, the fastest) and
   # moves on to another when one errors; ~0.5 s per reply. ":vision" tells llmcord the model takes images (stripped before the API call).
@@ -79,6 +92,10 @@ models:
 # search: tavily (TAVILY_API_KEY), exa (EXA_API_KEY) or searxng (the searxng service in docker-compose.yaml, no key)
 satellite:
   model: openrouter/deepseek/deepseek-v4.1-flash-1017
+  # optional overrides for the satellite model (via .env, or set base_url / api_key directly here)
+  model_env: SATELLITE_MODEL
+  base_url_env: SATELLITE_BASE_URL
+  api_key_env: SATELLITE_API_KEY
   params:
     reasoning:
       enabled: false
@@ -99,6 +116,10 @@ satellite:
 # redraw from its description. Needs `satellite:`. Delete the block to turn it off. Bee models only.
 imagegen:
   writer: openrouter/deepseek/deepseek-v4.1-flash-1017:vision
+  # optional overrides for the prompt writer (via .env, or set writer_base_url / writer_api_key directly here)
+  writer_env: PROMPT_WRITER_MODEL
+  writer_base_url_env: PROMPT_WRITER_BASE_URL
+  writer_api_key_env: PROMPT_WRITER_API_KEY
   writer_params:
     reasoning_effort: low
     max_tokens: 4000
@@ -140,6 +161,7 @@ viewer:
 
 # Models that get Scintilla's prompt and examples (bee.py); system_prompt is skipped for them
 bee_models:
+  - venice/glm-5-3-flash-uncensored:vision
   - openrouter/deepseek/deepseek-v4.1-flash-1017:vision
 
 # Unused: bee_models get their system prompt from bee.py

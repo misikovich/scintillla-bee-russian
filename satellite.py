@@ -157,8 +157,9 @@ class Satellite:
         # run()'s progress, kept when the deadline cuts it short after the route step
         self.trace: dict[str, Any] = dict(query=None, draw=None, panic=False, results=[], fact=None, note=None)
         self.routed = False
+        model_name, sat_provs = fallback.with_override(cfg["model"], providers, cfg.get("base_url"), cfg.get("api_key"), "__satellite__")
         self.tries = fallback.attempts(
-            cfg["model"], cfg.get("params"), cfg.get("fallback"), cfg.get("fallback_params"), providers, read_timeout=attempt_timeout)
+            model_name, cfg.get("params"), cfg.get("fallback"), cfg.get("fallback_params"), sat_provs, read_timeout=attempt_timeout)
         self.backend = cfg.get("search", "searxng")
         self.search_key = cfg.get("search_api_key")
         if self.backend in ("tavily", "exa") and not self.search_key:

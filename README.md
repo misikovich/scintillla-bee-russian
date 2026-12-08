@@ -112,8 +112,8 @@ docker compose logs bot  # prints the invite URL
 | `providers:` / `models:` | Chat model endpoints and params (`temperature`, `max_tokens`, optional `fallback:` / `fallback_params:`) |
 | `bee_models:` | Models that get Scintilla's prompt and examples (`system_prompt` is skipped for them) |
 | `:vision` suffix | On a model name: send images to it (stripped before the API call) |
-| `satellite:` | Router and web search: `model`, `fallback`, `search` (`tavily`, `exa`, `searxng`), `results`, `timeout`, `attempt_timeout`. Delete the block to turn it off |
-| `imagegen:` | Drawing: `writer`, `writer_fallback`, `model`, optional `free_model`, `style`, `max_input_images`, `per_user_per_hour`. Needs `satellite:`. Delete the block to turn it off |
+| `satellite:` | Router and web search: `model` (plus optional `base_url`, `api_key`), `fallback`, `search` (`tavily`, `exa`, `searxng`), `results`, `timeout`, `attempt_timeout`. Delete the block to turn it off |
+| `imagegen:` | Drawing: `writer` (plus optional `writer_base_url`, `writer_api_key`), `writer_fallback`, `model`, optional `free_model`, `style`, `max_input_images`, `per_user_per_hour`. Needs `satellite:`. Delete the block to turn it off |
 | `panic_sound:` | Path to an Ogg/Opus file (with sibling `.json` from `voice.py`) sent as a voice message on panic. Needs `satellite:`. Delete the line to answer with text |
 | `viewer:` | Live web UI (`port`, `host`) and optional JSONL recording (`record_dir`, `keep_days`). Delete the block to turn it off |
 | `max_messages`, `max_images`, `max_chain_images` | Reply chain length, images per message, and total images resent across a chain |

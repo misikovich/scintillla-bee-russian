@@ -21,11 +21,44 @@ Attempt = tuple[AsyncOpenAI, str, dict[str, Any] | None]
 _clients: dict[tuple, AsyncOpenAI] = {}
 
 
+def is_openrouter(name: str | None, providers: dict[str, Any]) -> bool:
+    if not name or "/" not in name:
+        return False
+    provider = name.split("/", 1)[0]
+    base_url = (providers.get(provider) or {}).get("base_url") or ""
+    return "openrouter.ai" in base_url.lower()
+
+
+def with_override(
+    name: str, providers: dict[str, Any], base_url: str | None = None, api_key: str | None = None, tag: str = "__override__",
+) -> tuple[str, dict[str, Any]]:
+    """Return (model_name, providers) with optional base_url / api_key applied only to this model."""
+    name = (name or "").strip()
+    api_key = (api_key or "").strip() or None
+    base_url = (base_url or "").strip() or None
+    if not api_key and not base_url:
+        return name, providers
+    prefix, sep, rest = name.partition("/")
+    if sep and prefix in providers:
+        override = dict(providers[prefix])
+        model = rest
+    elif base_url:
+        override = {}
+        model = name
+    else:
+        raise KeyError(prefix)
+    if api_key:
+        override["api_key"] = api_key
+    if base_url:
+        override["base_url"] = base_url
+    return f"{tag}/{model}", {**providers, tag: override}
+
+
 def client(name: str, providers: dict[str, Any], max_retries: int | None = None, timeout: Timeout | None = None) -> tuple[AsyncOpenAI, str]:
     """An OpenAI client for "provider/model[:vision]" and the model id to send. Clients are cached."""
     provider, model = name.removesuffix(":vision").split("/", 1)
     cfg = providers[provider]
-    api_key = cfg.get("api_key", "sk-no-key-required")
+    api_key = cfg.get("api_key") or "sk-no-key-required"
     key = (cfg["base_url"], api_key, max_retries, timeout and (timeout.connect, timeout.read))
     if key not in _clients:
         kwargs = {k: v for k, v in dict(max_retries=max_retries, timeout=timeout).items() if v is not None}

@@ -68,7 +68,8 @@ back to" (fallbacks) or "Retrying request" (retries).
 
 ## Satellite (satellite.py)
 
-She never calls tools herself (that would disturb the tuned prompt). Before `bee.prepare()`, `satellite.notes()` runs:
+She never calls tools herself (that would disturb the tuned prompt). Before `bee.prepare()`, `satellite.notes()` runs
+(model overridable via `model_env`/`SATELLITE_MODEL`, `base_url`/`SATELLITE_BASE_URL`, `api_key`/`SATELLITE_API_KEY`):
 1. route: reads the last 4 turns + today's date, answers `{"search": ..., "draw": ..., "panic": ...}`
 2. search, top 5 titles + snippets: `tavily`, `exa` (key via `search_api_key_env`) or `searxng`; a missing key falls back
    to SearXNG
@@ -93,8 +94,9 @@ usually runs inside `min_reply_delay`, so users don't wait longer.
 
 The router's `draw` is the request in English with "it"/"same" resolved and any text to draw kept as written. Then,
 after the satellite (outside its deadline) and still under "typing...":
-1. prompt: `writer` (DeepSeek :vision, `reasoning_effort: low`) gets the request, the last 4 turns, the images of the
-   newest and replied-to message, and the search fact if any; answers `{prompt, aspect_ratio, caption}` or `{refuse}`
+1. prompt: `writer` (DeepSeek :vision, `reasoning_effort: low`; overridable via `writer_env`/`PROMPT_WRITER_MODEL`,
+   `writer_base_url`/`PROMPT_WRITER_BASE_URL`, `writer_api_key`/`PROMPT_WRITER_API_KEY`) gets the request, the last 4 turns,
+   the images of the newest and replied-to message, and the search fact if any; answers `{prompt, aspect_ratio, caption}` or `{refuse}`
 2. draw: `model` through OpenRouter's Images API (Recraft v4.1 Flash; an optional `free_model` first, unset since
    OpenRouter dropped the `:free` one in 2026-11). It's on the `openrouter_images` provider, with its own key
    `OPENROUTER_IMAGE_API_KEY`, so drawing spends apart from the LLM calls (`OPENROUTER_API_KEY`)

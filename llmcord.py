@@ -55,7 +55,16 @@ def can_reply(channel: discord.abc.GuildChannel | discord.Thread) -> bool:
 
 def resolve_env(node: Any) -> Any:
     if isinstance(node, dict):
-        return {key.removesuffix("_env"): os.environ.get(value) if key.endswith("_env") else resolve_env(value) for key, value in node.items()}
+        out: dict[str, Any] = {}
+        for key, value in node.items():
+            if key.endswith("_env"):
+                target = key.removesuffix("_env")
+                env_val = os.environ.get(value)
+                if env_val or target not in out:
+                    out[target] = env_val
+            elif key not in out or not out[key]:
+                out[key] = resolve_env(value)
+        return out
     return node
 
 
