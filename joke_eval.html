@@ -1,0 +1,1837 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Joke Eval — LLM Comedy Benchmark</title>
+<style>
+:root {
+  --bg: #f6f3ea; --panel: #fffdf7; --panel-2: #faf6eb; --ink: #23201a; --muted: #756d60; --faint: #a39b8b; --line: #e2dac8;
+  --honey: #b47400; --honey-bar: #e0a21b; --honey-soft: #fbedc6; --ok: #257a40; --ok-soft: #e0f2e5; --err: #bd3526; --err-soft: #fae0dc;
+  --run: #2464c8; --run-soft: #dfeafb; --code: #f1ece0; --card-hover: #fbf7ec;
+  --mono: ui-monospace, "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --radius: 9px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #14120e; --panel: #1d1a15; --panel-2: #24201a; --ink: #ece6d8; --muted: #a69d8b; --faint: #6f6858; --line: #342f28;
+    --honey: #f2b73f; --honey-bar: #d99a1e; --honey-soft: #3d3015; --ok: #5bc47d; --ok-soft: #193021; --err: #f07160; --err-soft: #3a1d19;
+    --run: #72a6f7; --run-soft: #192842; --code: #27231c; --card-hover: #25211b;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #14120e; --panel: #1d1a15; --panel-2: #24201a; --ink: #ece6d8; --muted: #a69d8b; --faint: #6f6858; --line: #342f28;
+  --honey: #f2b73f; --honey-bar: #d99a1e; --honey-soft: #3d3015; --ok: #5bc47d; --ok-soft: #193021; --err: #f07160; --err-soft: #3a1d19;
+  --run: #72a6f7; --run-soft: #192842; --code: #27231c; --card-hover: #25211b;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 var(--sans); }
+a { color: var(--run); text-decoration: none; }
+a:hover { text-decoration: underline; }
+button, select, input, textarea { font: inherit; color: var(--ink); }
+button {
+  font-size: 13px; background: var(--panel); border: 1px solid var(--line); border-radius: 7px;
+  padding: 5px 11px; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+  transition: background .12s, border-color .12s, opacity .12s;
+}
+button:hover:not(:disabled) { background: var(--code); }
+button:disabled { opacity: .45; cursor: not-allowed; }
+button.primary { background: var(--honey-bar); border-color: var(--honey-bar); color: #1b1508; font-weight: 600; }
+button.primary:hover:not(:disabled) { filter: brightness(1.06); background: var(--honey-bar); }
+button.on { background: var(--honey-soft); border-color: var(--honey-bar); font-weight: 600; }
+button.danger { color: var(--err); border-color: color-mix(in srgb, var(--err) 45%, var(--line)); }
+button.danger:hover:not(:disabled) { background: var(--err-soft); }
+button.sm { font-size: 12px; padding: 3px 8px; border-radius: 6px; }
+button.ghost { background: transparent; border-color: transparent; }
+button.ghost:hover:not(:disabled) { background: var(--code); border-color: var(--line); }
+
+input[type=text], input[type=search], input[type=number], select, textarea {
+  font-size: 13px; background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: 5px 9px; min-width: 0;
+}
+textarea { width: 100%; resize: vertical; line-height: 1.45; }
+textarea.mono, input.mono { font-family: var(--mono); font-size: 12.5px; }
+select { cursor: pointer; }
+
+.muted { color: var(--muted); }
+.faint { color: var(--faint); }
+.mono { font-family: var(--mono); font-size: 12px; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--faint); display: inline-block; flex: none; }
+.dot.ok { background: var(--ok); }
+.dot.err { background: var(--err); }
+.dot.run { background: var(--run); animation: pulse 1.1s infinite; }
+@keyframes pulse { 50% { opacity: .35; } }
+
+/* Header */
+header {
+  position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px;
+  padding: 10px 18px; border-bottom: 1px solid var(--line); background: var(--panel);
+}
+header h1 { margin: 0; font-size: 16px; display: flex; align-items: center; gap: 8px; white-space: nowrap; letter-spacing: -.01em; }
+.run-picker { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.run-picker select { max-width: 310px; font-weight: 500; }
+.spacer { flex: 1; }
+.tabs { display: flex; gap: 4px; background: var(--code); padding: 3px; border-radius: 8px; border: 1px solid var(--line); }
+.tabs button { border: 0; background: transparent; padding: 4px 12px; border-radius: 6px; font-weight: 500; }
+.tabs button.on { background: var(--panel); box-shadow: 0 1px 2px rgb(0 0 0 / .08); color: var(--ink); font-weight: 600; }
+.badge { display: inline-block; padding: 0 6px; border-radius: 9px; font-size: 11px; line-height: 17px; background: var(--code); color: var(--muted); font-family: var(--mono); }
+.badge.ok { background: var(--ok-soft); color: var(--ok); }
+.badge.warn { background: var(--honey-soft); color: var(--honey); }
+.badge.err { background: var(--err-soft); color: var(--err); }
+.badge.run { background: var(--run-soft); color: var(--run); }
+
+/* Live Progress Bar */
+#progress-banner {
+  background: var(--panel-2); border-bottom: 1px solid var(--line); padding: 7px 18px;
+  display: flex; align-items: center; gap: 12px; font-size: 13px;
+}
+.pbar { flex: 1; height: 7px; border-radius: 4px; background: var(--code); overflow: hidden; min-width: 120px; }
+.pbar > i { display: block; height: 100%; background: var(--honey-bar); transition: width .2s; }
+.pbar.judge > i { background: var(--run); }
+
+/* Layout Containers */
+main { padding: 18px; max-width: 1520px; margin: 0 auto; }
+main.full { max-width: none; padding: 0; }
+[hidden] { display: none !important; }
+
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
+.card-title { margin: 0 0 12px; font-size: 14px; font-weight: 650; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.card-title .sub { font-weight: 400; color: var(--muted); font-size: 12.5px; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.stack { display: flex; flex-direction: column; gap: 16px; }
+
+/* KPI Bar */
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.kpi { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 11px 14px; }
+.kpi .k { font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.kpi .v { font-size: 20px; font-weight: 700; margin-top: 2px; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kpi .s { font-size: 12px; color: var(--muted); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Tables & Heatmap */
+.table-wrap { overflow-x: auto; }
+table.bench { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.bench th { text-align: left; font-size: 11.5px; font-weight: 600; color: var(--muted); padding: 7px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+table.bench th.num, table.bench td.num { text-align: right; font-family: var(--mono); font-size: 12.5px; white-space: nowrap; }
+table.bench th.sort { cursor: pointer; user-select: none; }
+table.bench th.sort:hover { color: var(--ink); }
+table.bench td { padding: 8px 10px; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); vertical-align: middle; }
+table.bench tr:last-child td { border-bottom: 0; }
+table.bench tbody tr:hover { background: var(--card-hover); }
+
+.hm-table { width: 100%; border-collapse: separate; border-spacing: 5px; }
+.hm-table th { font-size: 12px; font-weight: 600; color: var(--muted); padding: 4px 8px; text-align: center; }
+.hm-table th.row-h { text-align: left; max-width: 210px; color: var(--ink); font-size: 13px; }
+.hm-cell {
+  border-radius: 8px; padding: 10px 12px; text-align: center; cursor: pointer; border: 1px solid var(--line);
+  transition: transform .1s, border-color .1s; min-width: 120px;
+}
+.hm-cell:hover { transform: translateY(-1px); border-color: var(--honey-bar); }
+.hm-cell .big { font-size: 18px; font-weight: 700; font-family: var(--mono); line-height: 1.2; }
+.hm-cell .sub { font-size: 11.5px; color: var(--muted); margin-top: 3px; white-space: nowrap; }
+
+.bar-cell { display: flex; align-items: center; gap: 8px; min-width: 110px; }
+.bar-track { flex: 1; height: 7px; border-radius: 4px; background: var(--code); overflow: hidden; }
+.bar-fill { height: 100%; border-radius: 4px; background: var(--honey-bar); }
+.bar-fill.ok { background: var(--ok); }
+.bar-fill.run { background: var(--run); }
+
+/* Segmented controls */
+.seg { display: inline-flex; background: var(--code); padding: 2px; border-radius: 7px; border: 1px solid var(--line); }
+.seg button { border: 0; background: transparent; padding: 3px 10px; font-size: 12.5px; border-radius: 5px; }
+.seg button.on { background: var(--panel); box-shadow: 0 1px 2px rgb(0 0 0 / .08); }
+
+/* Outputs tab (Sidebar + Diff Matrix) */
+#tab-outputs-view { display: grid; grid-template-columns: 300px minmax(0, 1fr); min-height: calc(100vh - 56px); }
+.out-side { border-right: 1px solid var(--line); background: var(--panel-2); overflow-y: auto; max-height: calc(100vh - 56px); position: sticky; top: 56px; }
+.out-side-head { padding: 10px 12px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 7px; background: var(--panel); position: sticky; top: 0; z-index: 2; }
+.tp-item { padding: 10px 12px; border-bottom: 1px solid var(--line); border-left: 3px solid transparent; cursor: pointer; }
+.tp-item:hover { background: var(--code); }
+.tp-item.sel { background: var(--honey-soft); border-left-color: var(--honey-bar); }
+.tp-item .cat { font-size: 11px; font-weight: 600; color: var(--honey); text-transform: uppercase; letter-spacing: .04em; display: flex; justify-content: space-between; gap: 6px; }
+.tp-item .txt { font-size: 13px; margin-top: 3px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+.out-main { padding: 18px 22px 48px; min-width: 0; }
+.tp-banner { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 16px; }
+.tp-banner h2 { margin: 4px 0 4px; font-size: 16px; font-weight: 650; }
+.diff-grid-wrap { overflow-x: auto; }
+.diff-table { width: 100%; border-collapse: separate; border-spacing: 10px; table-layout: fixed; }
+.diff-table th { text-align: left; font-size: 12.5px; padding: 4px 6px; color: var(--muted); }
+.diff-table th.sp-col { width: 155px; vertical-align: top; padding-top: 12px; color: var(--ink); }
+.diff-table td { vertical-align: top; padding: 0; min-width: 260px; }
+
+.joke-card {
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px;
+  display: flex; flex-direction: column; gap: 9px; height: 100%;
+}
+.joke-card.hl { border-color: var(--honey-bar); box-shadow: 0 0 0 2px color-mix(in srgb, var(--honey-bar) 25%, transparent); }
+.joke-card.err { border-color: color-mix(in srgb, var(--err) 55%, var(--line)); background: var(--err-soft); }
+.joke-text { white-space: pre-wrap; word-break: break-word; font-size: 14.5px; line-height: 1.5; flex: 1; }
+.joke-meta { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.chip { font-size: 11px; line-height: 17px; padding: 0 7px; border-radius: 9px; background: var(--code); color: var(--muted); white-space: nowrap; }
+.chip.ok { background: var(--ok-soft); color: var(--ok); }
+.chip.warn { background: var(--honey-soft); color: var(--honey); }
+.chip.err { background: var(--err-soft); color: var(--err); }
+.chip.run { background: var(--run-soft); color: var(--run); }
+
+.rate-bar { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; padding-top: 6px; border-top: 1px solid color-mix(in srgb, var(--line) 65%, transparent); }
+.rate-btn {
+  width: 25px; height: 24px; padding: 0; justify-content: center; font-size: 12px; font-family: var(--mono);
+  border-radius: 5px; background: var(--code); border-color: transparent;
+}
+.rate-btn.on { background: var(--honey-bar); color: #1b1508; font-weight: 700; }
+.judge-box { font-size: 12px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; }
+.judge-box .dims { display: flex; flex-wrap: wrap; gap: 6px 10px; font-family: var(--mono); font-size: 11.5px; margin-top: 3px; color: var(--muted); }
+.rubric-pop { background: var(--panel-2); border: 1px solid var(--line); border-radius: 7px; padding: 9px 10px; display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+.rubric-row { display: grid; grid-template-columns: 78px 1fr 24px; gap: 8px; align-items: center; }
+
+/* Blind Arena */
+.arena-shell { max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+.arena-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.arena-card {
+  background: var(--panel); border: 2px solid var(--line); border-radius: 12px; padding: 20px;
+  display: flex; flex-direction: column; gap: 14px; cursor: pointer; transition: border-color .14s, transform .1s, background .14s;
+  min-height: 220px;
+}
+.arena-card:hover:not(.locked) { border-color: var(--honey-bar); transform: translateY(-2px); }
+.arena-card.win { border-color: var(--ok); background: color-mix(in srgb, var(--ok-soft) 45%, var(--panel)); }
+.arena-card.lose { opacity: .68; }
+.arena-card .side-tag { font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
+.arena-card .joke-body { font-size: 17px; line-height: 1.55; white-space: pre-wrap; word-break: break-word; flex: 1; }
+.arena-reveal { padding: 8px 11px; border-radius: 7px; background: var(--code); font-size: 12.5px; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.arena-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; }
+.kbd { font-family: var(--mono); font-size: 11px; padding: 1px 5px; border-radius: 4px; background: var(--code); border: 1px solid var(--line); color: var(--muted); }
+
+/* Setup Tab */
+.picker-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.pick-box { border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); display: flex; flex-direction: column; max-height: 280px; }
+.pick-box .pb-head { padding: 8px 10px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; background: var(--panel); border-radius: 8px 8px 0 0; }
+.pick-list { overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 3px; }
+.pick-item { display: flex; align-items: flex-start; gap: 7px; padding: 5px 7px; border-radius: 6px; cursor: pointer; font-size: 12.5px; }
+.pick-item:hover { background: var(--code); }
+.pick-item input { margin-top: 3px; }
+
+.lib-item { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; background: var(--panel-2); display: flex; flex-direction: column; gap: 8px; }
+.lib-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+label.fld { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+label.fld > span { font-weight: 500; }
+
+.empty { text-align: center; padding: 48px 20px; color: var(--muted); }
+.empty h3 { margin: 0 0 6px; color: var(--ink); font-size: 16px; }
+.toast {
+  position: fixed; right: 20px; bottom: 20px; z-index: 60; background: var(--ink); color: var(--bg);
+  padding: 9px 14px; border-radius: 8px; font-size: 13px; box-shadow: 0 4px 18px rgb(0 0 0 / .25);
+  max-width: 420px; opacity: 0; pointer-events: none; transition: opacity .18s;
+}
+.toast.show { opacity: 1; }
+
+/* Modal */
+.modal-bg { position: fixed; inset: 0; background: rgb(0 0 0 / .45); z-index: 50; display: flex; align-items: center; justify-content: center; padding: 16px; }
+.modal { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; width: min(680px, 100%); max-height: 85vh; display: flex; flex-direction: column; overflow: hidden; }
+.modal-head { padding: 12px 16px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; font-weight: 650; }
+.modal-body { padding: 14px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+.model-opt { display: flex; align-items: center; justify-content: space-between; padding: 6px 9px; border-radius: 6px; border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent); font-size: 12.5px; }
+.model-opt:hover { background: var(--code); }
+
+@media (max-width: 980px) {
+  .grid-2, .picker-grid, .arena-cards { grid-template-columns: 1fr; }
+  #tab-outputs-view { grid-template-columns: 1fr; }
+  .out-side { position: static; max-height: 240px; border-right: 0; border-bottom: 1px solid var(--line); }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <h1><span class="dot" id="sse-dot" title="live updates"></span>joke eval</h1>
+
+  <div class="run-picker">
+    <select id="run-select" title="Select benchmark run"></select>
+    <button class="sm" id="btn-rename-run" title="Rename selected run">✎</button>
+    <button class="sm" id="btn-export-csv" title="Export run to CSV">CSV</button>
+    <button class="sm" id="btn-export-json" title="Export run to JSON">JSON</button>
+    <button class="sm danger" id="btn-delete-run" title="Delete selected run">✕</button>
+  </div>
+
+  <span class="spacer"></span>
+
+  <div class="tabs">
+    <button data-tab="compare" class="on">Compare</button>
+    <button data-tab="outputs">Outputs</button>
+    <button data-tab="arena">Blind Arena</button>
+    <button data-tab="setup">Setup &amp; Run</button>
+  </div>
+
+  <button class="sm ghost" id="btn-theme" title="Toggle light/dark theme">◐</button>
+</header>
+
+<div id="progress-banner" hidden>
+  <span class="dot run"></span>
+  <span id="pb-text">Running…</span>
+  <div class="pbar" id="pb-bar"><i style="width:0%"></i></div>
+  <span class="mono muted" id="pb-count">0/0</span>
+  <button class="sm danger" id="btn-cancel-active">Stop</button>
+</div>
+
+<!-- TAB 1: COMPARE -->
+<main id="tab-compare-view"></main>
+
+<!-- TAB 2: OUTPUTS -->
+<main id="tab-outputs-view" class="full" hidden></main>
+
+<!-- TAB 3: BLIND ARENA -->
+<main id="tab-arena-view" hidden></main>
+
+<!-- TAB 4: SETUP & RUN -->
+<main id="tab-setup-view" hidden></main>
+
+<!-- Provider Models Modal -->
+<div class="modal-bg" id="models-modal" hidden>
+  <div class="modal">
+    <div class="modal-head">
+      <span>Browse Provider Models</span>
+      <button class="sm ghost" id="close-models-modal">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="row">
+        <select id="browse-provider"></select>
+        <input type="search" id="browse-q" placeholder="Filter models (e.g. claude, deepseek, gemini, gpt)…" style="flex:1">
+        <button class="sm" id="browse-refresh">Refresh</button>
+      </div>
+      <div id="browse-list" class="mono"></div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const fmtMs = (v) => v == null ? "–" : v < 1000 ? `${Math.round(v)} ms` : `${(v / 1000).toFixed(2)} s`;
+const fmtScore = (v) => v == null ? "–" : Number(v).toFixed(2);
+const fmtPct = (v) => v == null ? "–" : `${Number(v).toFixed(0)}%`;
+const fmtCost = (v) => !v ? "–" : v < 0.001 ? `$${v.toFixed(5)}` : `$${v.toFixed(4)}`;
+
+const METRICS = [
+  { id: "overall", label: "Overall Score (1–5)", fmt: fmtScore, min: 1, max: 5, higherBetter: true },
+  { id: "elo", label: "Blind Arena Elo", fmt: (v) => v == null ? "–" : Math.round(v), min: 1420, max: 1580, higherBetter: true },
+  { id: "funniness", label: "Funniness (1–5)", fmt: fmtScore, min: 1, max: 5, higherBetter: true },
+  { id: "originality", label: "Originality (1–5)", fmt: fmtScore, min: 1, max: 5, higherBetter: true },
+  { id: "timing", label: "Timing & Punch (1–5)", fmt: fmtScore, min: 1, max: 5, higherBetter: true },
+  { id: "adherence", label: "Prompt Adherence (1–5)", fmt: fmtScore, min: 1, max: 5, higherBetter: true },
+  { id: "cliche_pct", label: "Cliché Rate %", fmt: fmtPct, min: 0, max: 60, higherBetter: false },
+  { id: "clean_fmt_pct", label: "Clean Format %", fmt: fmtPct, min: 40, max: 100, higherBetter: true },
+  { id: "diversity_pct", label: "Sample Diversity %", fmt: fmtPct, min: 30, max: 100, higherBetter: true },
+  { id: "p50_ms", label: "Median Latency", fmt: fmtMs, min: 300, max: 6000, higherBetter: false },
+  { id: "cost", label: "Total Cost ($)", fmt: fmtCost, min: 0, max: 0.05, higherBetter: false },
+];
+
+const state = {
+  tab: "compare",
+  setupSub: "prompts",
+  providers: [],
+  workspace: null,
+  defaultJudgePrompt: "",
+  runs: [],
+  runId: null,
+  runData: null,      // { run, summary, analytics }
+  scoreSource: "combined",
+  hmMetric: "overall",
+  armSort: { key: "overall", dir: -1 },
+  // Outputs state
+  selectedTpId: null,
+  tpCatFilter: "",
+  tpSearch: "",
+  sampleIdx: 0,
+  highlightArm: null, // { spId, mId }
+  openRubric: new Set(),
+  // Arena state
+  arenaMode: "all",
+  arenaCat: "",
+  arenaRevealAfter: true,
+  arenaPair: null,
+  arenaLastReveal: null,
+  arenaEloTab: "arms",
+  // Run launcher selection
+  selSp: new Set(),
+  selModels: new Set(),
+  selTp: new Set(),
+  launchName: "",
+  launchSamples: 1,
+  launchConcurrency: 4,
+  // Provider model browse cache
+  browseModels: [],
+  // Debounced analytics refresh timer
+  refreshTimer: null,
+};
+
+function toast(msg, isErr = false) {
+  const el = $("toast");
+  el.textContent = msg;
+  el.style.background = isErr ? "var(--err)" : "var(--ink)";
+  el.style.color = isErr ? "#fff" : "var(--bg)";
+  el.classList.add("show");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.classList.remove("show"), 3200);
+}
+
+async function api(url, opts = {}) {
+  const res = await fetch(url, {
+    headers: { "Content-Type": "application/json", ...(opts.headers || {}) },
+    ...opts,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+
+function heatBg(val, metric) {
+  if (val == null || Number.isNaN(Number(val))) return "background: var(--panel-2);";
+  let t = (Number(val) - metric.min) / Math.max(metric.max - metric.min, 1e-6);
+  t = Math.max(0, Math.min(1, t));
+  if (!metric.higherBetter) t = 1 - t;
+  if (t >= 0.55) {
+    const pct = Math.round(((t - 0.55) / 0.45) * 42 + 12);
+    return `background: color-mix(in srgb, var(--ok) ${pct}%, var(--panel));`;
+  }
+  if (t <= 0.35) {
+    const pct = Math.round(((0.35 - t) / 0.35) * 34 + 10);
+    return `background: color-mix(in srgb, var(--err) ${pct}%, var(--panel));`;
+  }
+  return `background: color-mix(in srgb, var(--honey-bar) 16%, var(--panel));`;
+}
+
+// ---------------------------------------------------------------------------
+// Data loading & SSE
+// ---------------------------------------------------------------------------
+
+async function bootstrap() {
+  const data = await api("api/bootstrap");
+  state.providers = data.providers || [];
+  state.workspace = data.workspace;
+  state.defaultJudgePrompt = data.default_judge_prompt || "";
+  state.runs = data.runs || [];
+
+  // Initialize launcher selections from workspace
+  state.selSp = new Set(state.workspace.system_prompts.map((s) => s.id));
+  state.selModels = new Set(state.workspace.models.slice(0, 2).map((m) => m.id));
+  state.selTp = new Set(state.workspace.test_prompts.filter((t) => t.enabled !== false).map((t) => t.id));
+
+  renderRunSelect();
+  if (state.runs.length) {
+    await selectRun(state.runs[0].id);
+  } else {
+    state.tab = "setup";
+    renderAll();
+  }
+}
+
+async function selectRun(runId) {
+  state.runId = runId;
+  state.arenaPair = null;
+  state.arenaLastReveal = null;
+  state.highlightArm = null;
+  if (!runId) {
+    state.runData = null;
+    renderAll();
+    return;
+  }
+  try {
+    state.runData = await api(`api/runs/${encodeURIComponent(runId)}?source=${encodeURIComponent(state.scoreSource)}`);
+    const tps = state.runData.run.test_prompts || [];
+    if (!state.selectedTpId || !tps.some((t) => t.id === state.selectedTpId)) {
+      state.selectedTpId = tps[0]?.id || null;
+    }
+    state.sampleIdx = 0;
+    renderRunSelect();
+    renderAll();
+    if (state.tab === "arena") loadArenaPair();
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
+function scheduleRunRefresh() {
+  if (state.refreshTimer) return;
+  state.refreshTimer = setTimeout(async () => {
+    state.refreshTimer = null;
+    if (!state.runId) return;
+    try {
+      state.runData = await api(`api/runs/${encodeURIComponent(state.runId)}?source=${encodeURIComponent(state.scoreSource)}`);
+      renderProgress();
+      if (state.tab === "compare") renderCompare();
+      if (state.tab === "outputs") renderOutputs();
+    } catch {}
+  }, 450);
+}
+
+function connectSSE() {
+  const es = new EventSource("events");
+  es.onopen = () => { $("sse-dot").className = "dot ok"; };
+  es.onerror = () => { $("sse-dot").className = "dot err"; };
+
+  es.addEventListener("run", (e) => {
+    const sum = JSON.parse(e.data);
+    const idx = state.runs.findIndex((r) => r.id === sum.id);
+    if (idx >= 0) state.runs[idx] = sum;
+    else state.runs.unshift(sum);
+    renderRunSelect();
+    if (state.runData && state.runData.run.id === sum.id) {
+      state.runData.summary = sum;
+      state.runData.run.status = sum.status;
+      renderProgress();
+      scheduleRunRefresh();
+    }
+  });
+
+  es.addEventListener("cell", (e) => {
+    const { run_id, cell, summary } = JSON.parse(e.data);
+    const idx = state.runs.findIndex((r) => r.id === run_id);
+    if (idx >= 0) state.runs[idx] = summary;
+    if (state.runData && state.runData.run.id === run_id) {
+      state.runData.run.results[cell.id] = cell;
+      state.runData.summary = summary;
+      renderProgress();
+      if (state.tab === "outputs") renderOutputs();
+      scheduleRunRefresh();
+    }
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Header & Progress
+// ---------------------------------------------------------------------------
+
+function renderRunSelect() {
+  const sel = $("run-select");
+  if (!state.runs.length) {
+    sel.innerHTML = `<option value="">No benchmark runs yet</option>`;
+  } else {
+    sel.innerHTML = state.runs.map((r) => {
+      const tag = r.status === "running" ? "● " : r.judge_running ? "⚖ " : "";
+      return `<option value="${esc(r.id)}" ${r.id === state.runId ? "selected" : ""}>${tag}${esc(r.name)} (${r.done}/${r.total}${r.votes ? ` · ${r.votes}v` : ""})</option>`;
+    }).join("");
+  }
+  const has = Boolean(state.runId);
+  $("btn-rename-run").disabled = !has;
+  $("btn-export-csv").disabled = !has;
+  $("btn-export-json").disabled = !has;
+  $("btn-delete-run").disabled = !has;
+}
+
+function renderProgress() {
+  const banner = $("progress-banner");
+  const sum = state.runData?.summary;
+  if (!sum || (sum.status !== "running" && !sum.judge_running)) {
+    banner.hidden = true;
+    return;
+  }
+  banner.hidden = false;
+  const bar = $("pb-bar");
+  if (sum.status === "running") {
+    const done = sum.done + sum.errors;
+    const pct = sum.total ? Math.round((done / sum.total) * 100) : 0;
+    $("pb-text").textContent = `Generating jokes for “${sum.name}” (${sum.running} in flight${sum.errors ? `, ${sum.errors} failed` : ""})…`;
+    bar.className = "pbar";
+    bar.firstElementChild.style.width = `${pct}%`;
+    $("pb-count").textContent = `${done}/${sum.total}`;
+    $("btn-cancel-active").dataset.kind = "run";
+  } else if (sum.judge_running) {
+    const pct = sum.done ? Math.round((sum.judged / sum.done) * 100) : 0;
+    $("pb-text").textContent = `LLM Judge scoring “${sum.name}”…`;
+    bar.className = "pbar judge";
+    bar.firstElementChild.style.width = `${pct}%`;
+    $("pb-count").textContent = `${sum.judged}/${sum.done}`;
+    $("btn-cancel-active").dataset.kind = "judge";
+  }
+}
+
+function setTab(t) {
+  state.tab = t;
+  document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === t));
+  $("tab-compare-view").hidden = t !== "compare";
+  $("tab-outputs-view").hidden = t !== "outputs";
+  $("tab-arena-view").hidden = t !== "arena";
+  $("tab-setup-view").hidden = t !== "setup";
+  renderCurrentTab();
+  if (t === "arena" && state.runId && !state.arenaPair) loadArenaPair();
+}
+
+function renderCurrentTab() {
+  if (state.tab === "compare") renderCompare();
+  else if (state.tab === "outputs") renderOutputs();
+  else if (state.tab === "arena") renderArena();
+  else if (state.tab === "setup") renderSetup();
+}
+
+function renderAll() {
+  renderRunSelect();
+  renderProgress();
+  document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === state.tab));
+  $("tab-compare-view").hidden = state.tab !== "compare";
+  $("tab-outputs-view").hidden = state.tab !== "outputs";
+  $("tab-arena-view").hidden = state.tab !== "arena";
+  $("tab-setup-view").hidden = state.tab !== "setup";
+  renderCurrentTab();
+}
+
+// ---------------------------------------------------------------------------
+// TAB 1: COMPARE (Leaderboard + 2D Heatmap Matrix)
+// ---------------------------------------------------------------------------
+
+function renderCompare() {
+  const root = $("tab-compare-view");
+  if (!state.runData) {
+    root.innerHTML = `<div class="empty"><h3>No benchmark run selected</h3><p>Head to <b>Setup &amp; Run</b> to pick system prompts, models, and test prompts and launch your first joke eval.</p><button class="primary" onclick="setTab('setup')">Go to Setup &amp; Run →</button></div>`;
+    return;
+  }
+  const { run, summary, analytics } = state.runData;
+  const s = analytics.summary;
+  const metric = METRICS.find((m) => m.id === state.hmMetric) || METRICS[0];
+
+  const bestSp = [...analytics.by_sys_prompt].sort((a, b) => (b.overall ?? -1) - (a.overall ?? -1) || (b.elo ?? 0) - (a.elo ?? 0))[0];
+  const bestModel = [...analytics.by_model].sort((a, b) => (b.overall ?? -1) - (a.overall ?? -1) || (b.elo ?? 0) - (a.elo ?? 0))[0];
+
+  // Sort arms table
+  const { key, dir } = state.armSort;
+  const sortedArms = [...analytics.arms].sort((a, b) => {
+    const va = a[key], vb = b[key];
+    if (va == null && vb == null) return 0;
+    if (va == null) return 1;
+    if (vb == null) return -1;
+    return (va - vb) * dir;
+  });
+
+  const spRanked = [...analytics.by_sys_prompt].sort((a, b) => (b.overall ?? -1) - (a.overall ?? -1) || (b.elo ?? 0) - (a.elo ?? 0));
+  const mRanked = [...analytics.by_model].sort((a, b) => (b.overall ?? -1) - (a.overall ?? -1) || (b.elo ?? 0) - (a.elo ?? 0));
+
+  const sortArrow = (k) => key === k ? (dir < 0 ? " ↓" : " ↑") : "";
+
+  root.innerHTML = `<div class="stack">
+    <div class="row" style="justify-content:space-between">
+      <div class="row">
+        <span class="muted" style="font-size:12.5px">Score source:</span>
+        <div class="seg" id="src-seg">
+          <button data-src="combined" class="${state.scoreSource === "combined" ? "on" : ""}">Human + Judge</button>
+          <button data-src="human" class="${state.scoreSource === "human" ? "on" : ""}">Human Only</button>
+          <button data-src="judge" class="${state.scoreSource === "judge" ? "on" : ""}">LLM Judge</button>
+        </div>
+        <select id="hm-metric" title="Heatmap metric">
+          ${METRICS.map((m) => `<option value="${m.id}" ${m.id === state.hmMetric ? "selected" : ""}>Heatmap: ${esc(m.label)}</option>`).join("")}
+        </select>
+      </div>
+      <div class="row">
+        ${summary.errors > 0 ? `<button class="sm" id="btn-retry-err">↻ Retry ${summary.errors} failed</button>` : ""}
+        <button class="sm" id="btn-quick-judge" ${summary.judge_running || !summary.done ? "disabled" : ""}>⚖ Run LLM Judge (${summary.judged}/${summary.done})</button>
+        <button class="sm primary" onclick="setTab('arena')">⚔ Blind Arena (${summary.votes} votes)</button>
+      </div>
+    </div>
+
+    <div class="kpis">
+      <div class="kpi"><div class="k">Jokes Generated</div><div class="v">${s.done}<span class="muted" style="font-size:14px">/${s.total}</span></div><div class="s">${s.errors ? `${s.errors} errors` : "all succeeded"} · ${s.avg_words ?? "–"} avg words</div></div>
+      <div class="kpi"><div class="k">Top System Prompt</div><div class="v" title="${esc(bestSp?.name)}">${esc(bestSp?.name || "–")}</div><div class="s">score ${fmtScore(bestSp?.overall)} · Elo ${bestSp?.elo ?? "–"}</div></div>
+      <div class="kpi"><div class="k">Top Model</div><div class="v" title="${esc(bestModel?.label)}">${esc(bestModel?.label || "–")}</div><div class="s">score ${fmtScore(bestModel?.overall)} · Elo ${bestModel?.elo ?? "–"}</div></div>
+      <div class="kpi"><div class="k">Scored / Judged</div><div class="v">${s.scored}<span class="muted" style="font-size:14px">/${s.done}</span></div><div class="s">${s.human_scored} human · ${s.judge_scored} judge</div></div>
+      <div class="kpi"><div class="k">Blind Votes</div><div class="v">${s.votes}</div><div class="s">${run.system_prompts.length} prompts × ${run.models.length} models</div></div>
+      <div class="kpi"><div class="k">Cliché / Clean Fmt</div><div class="v">${fmtPct(s.cliche_pct)}</div><div class="s">${fmtPct(s.clean_fmt_pct)} no preamble/bloat</div></div>
+      <div class="kpi"><div class="k">Latency &amp; Cost</div><div class="v">${fmtMs(s.p50_ms)}</div><div class="s">p50 · total ${fmtCost(s.cost)}</div></div>
+    </div>
+
+    <div class="card">
+      <h2 class="card-title">System Prompt × Model Matrix <span class="sub">· ${esc(metric.label)} · click any cell to inspect jokes</span></h2>
+      <div class="table-wrap">
+        <table class="hm-table">
+          <thead>
+            <tr>
+              <th class="row-h">System Prompt \\ Model</th>
+              ${run.models.map((m) => `<th>${esc(m.label || m.model_id)}<div class="faint mono" style="font-weight:400;font-size:11px">${esc(m.model_id)}</div></th>`).join("")}
+            </tr>
+          </thead>
+          <tbody>
+            ${run.system_prompts.map((sp) => `<tr>
+              <th class="row-h">${esc(sp.name)}<div class="faint" style="font-weight:400;font-size:11.5px">T=${sp.temperature ?? "–"}</div></th>
+              ${run.models.map((m) => {
+                const cell = analytics.matrix[sp.id]?.[m.id] || {};
+                const v = cell[metric.id];
+                const secondary = metric.id === "overall"
+                  ? `Elo ${cell.elo ?? "–"} · ${cell.cliche_pct ?? 0}% cliché`
+                  : `score ${fmtScore(cell.overall)} · ${fmtMs(cell.p50_ms)}`;
+                return `<td><div class="hm-cell" data-hm-sp="${esc(sp.id)}" data-hm-m="${esc(m.id)}" style="${heatBg(v, metric)}">
+                  <div class="big">${metric.fmt(v)}</div>
+                  <div class="sub">${secondary}</div>
+                </div></td>`;
+              }).join("")}
+            </tr>`).join("")}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h2 class="card-title">By System Prompt <span class="sub">· averaged across all models</span></h2>
+        <div class="table-wrap">
+          <table class="bench">
+            <thead><tr><th>System Prompt</th><th class="num">Score</th><th class="num">Elo</th><th class="num">Win%</th><th class="num">Cliché</th><th class="num">Clean</th></tr></thead>
+            <tbody>
+              ${spRanked.map((x) => `<tr>
+                <td><b>${esc(x.name)}</b><div class="muted" style="font-size:11.5px">F:${fmtScore(x.funniness)} · O:${fmtScore(x.originality)} · T:${fmtScore(x.timing)} · A:${fmtScore(x.adherence)}</div></td>
+                <td class="num"><div class="bar-cell"><div class="bar-track"><div class="bar-fill" style="width:${x.overall ? (x.overall / 5) * 100 : 0}%"></div></div><b>${fmtScore(x.overall)}</b></div></td>
+                <td class="num">${x.matches ? x.elo : "–"}</td>
+                <td class="num">${x.win_rate != null ? `${x.win_rate}%` : "–"}</td>
+                <td class="num">${fmtPct(x.cliche_pct)}</td>
+                <td class="num">${fmtPct(x.clean_fmt_pct)}</td>
+              </tr>`).join("")}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">By Model <span class="sub">· averaged across all system prompts</span></h2>
+        <div class="table-wrap">
+          <table class="bench">
+            <thead><tr><th>Model</th><th class="num">Score</th><th class="num">Elo</th><th class="num">Win%</th><th class="num">p50</th><th class="num">Cost</th></tr></thead>
+            <tbody>
+              ${mRanked.map((x) => `<tr>
+                <td><b>${esc(x.label)}</b><div class="faint mono" style="font-size:11px">${esc(x.model_spec)}</div></td>
+                <td class="num"><div class="bar-cell"><div class="bar-track"><div class="bar-fill ok" style="width:${x.overall ? (x.overall / 5) * 100 : 0}%"></div></div><b>${fmtScore(x.overall)}</b></div></td>
+                <td class="num">${x.matches ? x.elo : "–"}</td>
+                <td class="num">${x.win_rate != null ? `${x.win_rate}%` : "–"}</td>
+                <td class="num">${fmtMs(x.p50_ms)}</td>
+                <td class="num">${fmtCost(x.cost)}</td>
+              </tr>`).join("")}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 class="card-title">Full Arms Leaderboard <span class="sub">· click column headers to sort</span></h2>
+      <div class="table-wrap">
+        <table class="bench">
+          <thead><tr>
+            <th>System Prompt</th><th>Model</th>
+            <th class="num sort" data-sort="overall">Overall${sortArrow("overall")}</th>
+            <th class="num sort" data-sort="funniness">Funny${sortArrow("funniness")}</th>
+            <th class="num sort" data-sort="originality">Orig${sortArrow("originality")}</th>
+            <th class="num sort" data-sort="timing">Timing${sortArrow("timing")}</th>
+            <th class="num sort" data-sort="adherence">Fit${sortArrow("adherence")}</th>
+            <th class="num sort" data-sort="elo">Elo${sortArrow("elo")}</th>
+            <th class="num">W-L-T</th>
+            <th class="num sort" data-sort="cliche_pct">Cliché${sortArrow("cliche_pct")}</th>
+            <th class="num sort" data-sort="avg_words">Words${sortArrow("avg_words")}</th>
+            <th class="num sort" data-sort="p50_ms">p50${sortArrow("p50_ms")}</th>
+            <th class="num sort" data-sort="cost">Cost${sortArrow("cost")}</th>
+          </tr></thead>
+          <tbody>
+            ${sortedArms.map((a) => `<tr>
+              <td><b>${esc(a.sys_prompt_name)}</b></td>
+              <td>${esc(a.model_label)}</td>
+              <td class="num"><b>${fmtScore(a.overall)}</b></td>
+              <td class="num">${fmtScore(a.funniness)}</td>
+              <td class="num">${fmtScore(a.originality)}</td>
+              <td class="num">${fmtScore(a.timing)}</td>
+              <td class="num">${fmtScore(a.adherence)}</td>
+              <td class="num">${a.matches ? a.elo : "–"}</td>
+              <td class="num muted">${a.matches ? `${a.wins}-${a.losses}-${a.ties}` : "–"}</td>
+              <td class="num">${fmtPct(a.cliche_pct)}</td>
+              <td class="num">${a.avg_words ?? "–"}</td>
+              <td class="num">${fmtMs(a.p50_ms)}</td>
+              <td class="num">${fmtCost(a.cost)}</td>
+            </tr>`).join("")}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    ${renderCategoryBreakdown(run, analytics)}
+  </div>`;
+
+  // Wire events
+  root.querySelectorAll("#src-seg button").forEach((b) => {
+    b.onclick = () => { state.scoreSource = b.dataset.src; selectRun(state.runId); };
+  });
+  const hmSel = $("hm-metric");
+  if (hmSel) hmSel.onchange = () => { state.hmMetric = hmSel.value; renderCompare(); };
+  root.querySelectorAll("[data-hm-sp]").forEach((el) => {
+    el.onclick = () => {
+      state.highlightArm = { spId: el.dataset.hmSp, mId: el.dataset.hmM };
+      setTab("outputs");
+    };
+  });
+  root.querySelectorAll("th.sort").forEach((th) => {
+    th.onclick = () => {
+      const k = th.dataset.sort;
+      if (state.armSort.key === k) state.armSort.dir *= -1;
+      else state.armSort = { key: k, dir: (k === "cliche_pct" || k === "p50_ms" || k === "cost") ? 1 : -1 };
+      renderCompare();
+    };
+  });
+  const retryBtn = $("btn-retry-err");
+  if (retryBtn) retryBtn.onclick = () => retryRun();
+  const judgeBtn = $("btn-quick-judge");
+  if (judgeBtn) judgeBtn.onclick = () => startJudge(true);
+}
+
+function renderCategoryBreakdown(run, analytics) {
+  const cats = analytics.categories?.categories || [];
+  if (!cats.length) return "";
+  const mMetric = METRICS[0];
+  return `<div class="grid-2">
+    <div class="card">
+      <h2 class="card-title">Category × System Prompt <span class="sub">· overall score</span></h2>
+      <div class="table-wrap">
+        <table class="bench">
+          <thead><tr><th>Category</th>${run.system_prompts.map((s) => `<th class="num">${esc(s.name)}</th>`).join("")}</tr></thead>
+          <tbody>
+            ${cats.map((c) => `<tr>
+              <td><b>${esc(c)}</b></td>
+              ${run.system_prompts.map((s) => {
+                const v = analytics.categories.by_sys_prompt[c]?.[s.id];
+                return `<td class="num" style="${heatBg(v, mMetric)}">${fmtScore(v)}</td>`;
+              }).join("")}
+            </tr>`).join("")}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card">
+      <h2 class="card-title">Category × Model <span class="sub">· overall score</span></h2>
+      <div class="table-wrap">
+        <table class="bench">
+          <thead><tr><th>Category</th>${run.models.map((m) => `<th class="num">${esc(m.label || m.model_id)}</th>`).join("")}</tr></thead>
+          <tbody>
+            ${cats.map((c) => `<tr>
+              <td><b>${esc(c)}</b></td>
+              ${run.models.map((m) => {
+                const v = analytics.categories.by_model[c]?.[m.id];
+                return `<td class="num" style="${heatBg(v, mMetric)}">${fmtScore(v)}</td>`;
+              }).join("")}
+            </tr>`).join("")}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>`;
+}
+
+// ---------------------------------------------------------------------------
+// TAB 2: OUTPUTS (Side-by-Side Prompt x Model Joke Diff Matrix)
+// ---------------------------------------------------------------------------
+
+function renderOutputs() {
+  const root = $("tab-outputs-view");
+  if (!state.runData) {
+    root.innerHTML = `<div class="empty" style="grid-column:1/-1"><h3>No benchmark run selected</h3><p>Launch a run in <b>Setup &amp; Run</b> to compare generated jokes side by side.</p></div>`;
+    return;
+  }
+  const { run } = state.runData;
+  const allTps = run.test_prompts || [];
+  const cats = [...new Set(allTps.map((t) => t.category || "Other"))].sort();
+  const q = state.tpSearch.trim().toLowerCase();
+  const filteredTps = allTps.filter((t) =>
+    (!state.tpCatFilter || (t.category || "Other") === state.tpCatFilter) &&
+    (!q || t.prompt.toLowerCase().includes(q) || (t.category || "").toLowerCase().includes(q))
+  );
+  if (filteredTps.length && !filteredTps.some((t) => t.id === state.selectedTpId)) {
+    state.selectedTpId = filteredTps[0].id;
+  }
+  const tp = allTps.find((t) => t.id === state.selectedTpId) || filteredTps[0];
+  const samples = run.samples || 1;
+
+  // Count completion per test prompt
+  const tpCounts = {};
+  for (const r of Object.values(run.results || {})) {
+    const c = (tpCounts[r.test_prompt_id] ||= { done: 0, total: 0, rated: 0 });
+    c.total++;
+    if (r.status === "done") c.done++;
+    if (r.human?.overall != null || r.judge?.overall != null) c.rated++;
+  }
+
+  root.innerHTML = `
+    <aside class="out-side">
+      <div class="out-side-head">
+        <input type="search" id="out-search" value="${esc(state.tpSearch)}" placeholder="Search test prompts…">
+        <select id="out-cat">
+          <option value="">All categories (${allTps.length})</option>
+          ${cats.map((c) => `<option value="${esc(c)}" ${c === state.tpCatFilter ? "selected" : ""}>${esc(c)}</option>`).join("")}
+        </select>
+      </div>
+      <div>
+        ${filteredTps.map((t) => {
+          const c = tpCounts[t.id] || { done: 0, total: 0, rated: 0 };
+          return `<div class="tp-item ${t.id === tp?.id ? "sel" : ""}" data-tp="${esc(t.id)}">
+            <div class="cat"><span>${esc(t.category || "General")} · ${(t.lang || "en").toUpperCase()}</span><span class="mono muted">${c.done}/${c.total}</span></div>
+            <div class="txt">${esc(t.prompt)}</div>
+          </div>`;
+        }).join("") || `<div class="empty">No matching prompts</div>`}
+      </div>
+    </aside>
+    <section class="out-main">
+      ${tp ? renderOutputMatrixForPrompt(run, tp, samples) : `<div class="empty">Select a test prompt on the left.</div>`}
+    </section>
+  `;
+
+  $("out-search").oninput = (e) => {
+    const pos = e.target.selectionStart;
+    state.tpSearch = e.target.value;
+    renderOutputs();
+    const inp = $("out-search");
+    if (inp) { inp.focus(); try { inp.setSelectionRange(pos, pos); } catch {} }
+  };
+  $("out-cat").onchange = (e) => { state.tpCatFilter = e.target.value; renderOutputs(); };
+  root.querySelectorAll(".tp-item").forEach((el) => {
+    el.onclick = () => { state.selectedTpId = el.dataset.tp; renderOutputs(); };
+  });
+  wireOutputCardEvents(root);
+}
+
+function renderOutputMatrixForPrompt(run, tp, samples) {
+  const sampleControls = samples > 1 ? `
+    <div class="seg" style="margin-left:auto">
+      ${Array.from({ length: samples }, (_, i) => `<button data-sidx="${i}" class="${state.sampleIdx === i ? "on" : ""}">Sample #${i + 1}</button>`).join("")}
+    </div>` : "";
+
+  const hlNotice = state.highlightArm ? `<button class="sm" id="clear-hl">Clear highlight ✕</button>` : "";
+
+  return `
+    <div class="tp-banner">
+      <div class="row" style="justify-content:space-between">
+        <div class="row">
+          <span class="badge warn">${esc(tp.category || "General")}</span>
+          <span class="badge">${esc((tp.lang || "en").toUpperCase())}</span>
+          ${hlNotice}
+        </div>
+        ${sampleControls}
+      </div>
+      <h2>${esc(tp.prompt)}</h2>
+      ${tp.criteria ? `<div class="muted" style="font-size:12.5px"><b>Criteria:</b> ${esc(tp.criteria)}</div>` : ""}
+    </div>
+
+    <div class="diff-grid-wrap">
+      <table class="diff-table">
+        <thead>
+          <tr>
+            <th class="sp-col">System Prompt</th>
+            ${run.models.map((m) => `<th><b style="color:var(--ink)">${esc(m.label || m.model_id)}</b><div class="faint mono" style="font-weight:400;font-size:11px">${esc(m.model_id)}</div></th>`).join("")}
+          </tr>
+        </thead>
+        <tbody>
+          ${run.system_prompts.map((sp) => `<tr>
+            <th class="sp-col">
+              <div>${esc(sp.name)}</div>
+              <div class="muted" style="font-weight:400;font-size:11.5px;margin-top:3px">${esc(sp.description || "")}</div>
+              <details style="margin-top:6px"><summary class="muted" style="font-size:11.5px;cursor:pointer">sys prompt</summary><pre style="font-size:11px;white-space:pre-wrap;background:var(--code);padding:6px;border-radius:6px;margin:4px 0 0;max-height:180px;overflow:auto">${esc(sp.system)}</pre></details>
+            </th>
+            ${run.models.map((m) => {
+              const rid = `${sp.id}__${m.id}__${tp.id}__${state.sampleIdx}`;
+              const cell = run.results[rid];
+              const isHl = state.highlightArm && state.highlightArm.spId === sp.id && state.highlightArm.mId === m.id;
+              return `<td>${renderJokeCard(cell, isHl)}</td>`;
+            }).join("")}
+          </tr>`).join("")}
+        </tbody>
+      </table>
+    </div>
+  `;
+}
+
+function renderJokeCard(cell, isHl) {
+  if (!cell) return `<div class="joke-card"><span class="muted">No cell</span></div>`;
+  if (cell.status === "pending") return `<div class="joke-card"><span class="muted">Pending…</span></div>`;
+  if (cell.status === "running") return `<div class="joke-card"><span class="row"><span class="dot run"></span><span class="muted">Generating…</span></span></div>`;
+  if (cell.status === "error") {
+    return `<div class="joke-card err">
+      <div class="mono" style="color:var(--err);white-space:pre-wrap">${esc(cell.error || "Failed")}</div>
+      <div><button class="sm" data-regen="${esc(cell.id)}">↻ Retry</button></div>
+    </div>`;
+  }
+
+  const h = cell.heuristics || {};
+  const hum = cell.human || {};
+  const jdg = cell.judge || {};
+  const hOv = hum.overall != null ? Math.round(hum.overall) : null;
+  const openRub = state.openRubric.has(cell.id);
+
+  const chips = [
+    `<span class="chip">${h.words ?? 0}w</span>`,
+    `<span class="chip">${fmtMs(cell.ms)}</span>`,
+  ];
+  if (h.has_preamble) chips.push(`<span class="chip warn">⚠ preamble</span>`);
+  if (h.has_explanation) chips.push(`<span class="chip warn">⚠ explains joke</span>`);
+  for (const cl of (h.cliche_hits || [])) chips.push(`<span class="chip err">⚠ cliché: ${esc(cl.replace(/_/g, " "))}</span>`);
+
+  const judgeHtml = jdg.overall != null ? `
+    <div class="judge-box">
+      <div class="row" style="justify-content:space-between">
+        <span><b>⚖ Judge ${fmtScore(jdg.overall)}/5</b>${jdg.verdict ? ` · <span class="muted">${esc(jdg.verdict)}</span>` : ""}</span>
+      </div>
+      ${jdg.critique ? `<div style="margin-top:3px">${esc(jdg.critique)}</div>` : ""}
+      <div class="dims">
+        <span>Fun ${jdg.funniness ?? "–"}</span><span>Orig ${jdg.originality ?? "–"}</span>
+        <span>Time ${jdg.timing ?? "–"}</span><span>Fit ${jdg.adherence ?? "–"}</span>
+      </div>
+    </div>` : jdg.error ? `<div class="judge-box" style="color:var(--err)">Judge error: ${esc(jdg.error)}</div>` : "";
+
+  const rubricHtml = openRub ? `
+    <div class="rubric-pop" data-rubric-box="${esc(cell.id)}">
+      ${["funniness", "originality", "timing", "adherence"].map((d) => {
+        const val = hum[d] ?? hum.overall ?? 3;
+        return `<div class="rubric-row">
+          <span style="text-transform:capitalize">${d}</span>
+          <input type="range" min="1" max="5" step="1" value="${val}" data-dim="${d}">
+          <b class="mono">${val}</b>
+        </div>`;
+      }).join("")}
+      <input type="text" placeholder="Optional note…" value="${esc(hum.note || "")}" data-note>
+      <div class="row" style="justify-content:space-between">
+        <button class="sm danger" data-clear-rate="${esc(cell.id)}">Clear</button>
+        <button class="sm primary" data-save-rubric="${esc(cell.id)}">Save Rubric</button>
+      </div>
+    </div>` : "";
+
+  return `<div class="joke-card ${isHl ? "hl" : ""}">
+    <div class="joke-text">${esc(cell.text)}</div>
+    <div class="joke-meta">${chips.join("")}</div>
+    ${judgeHtml}
+    <div class="rate-bar">
+      <span class="muted" style="font-size:11.5px;margin-right:2px">You:</span>
+      ${[1, 2, 3, 4, 5].map((n) => `<button class="rate-btn ${hOv === n ? "on" : ""}" data-qrate="${esc(cell.id)}" data-val="${n}" title="Quick rate ${n}/5">${n}</button>`).join("")}
+      <button class="sm ghost" data-toggle-rubric="${esc(cell.id)}" title="Detailed rubric & notes">${openRub ? "▾" : "Rubric"}</button>
+      <span class="spacer"></span>
+      <button class="sm ghost" data-copy="${esc(cell.id)}" title="Copy joke">⎘</button>
+      <button class="sm ghost" data-regen="${esc(cell.id)}" title="Regenerate this cell">↻</button>
+    </div>
+    ${hum.note && !openRub ? `<div class="muted" style="font-size:12px;font-style:italic">“${esc(hum.note)}”</div>` : ""}
+    ${rubricHtml}
+  </div>`;
+}
+
+function wireOutputCardEvents(root) {
+  root.querySelectorAll("[data-sidx]").forEach((b) => {
+    b.onclick = () => { state.sampleIdx = Number(b.dataset.sidx); renderOutputs(); };
+  });
+  const clrHl = $("clear-hl");
+  if (clrHl) clrHl.onclick = () => { state.highlightArm = null; renderOutputs(); };
+
+  root.querySelectorAll("[data-qrate]").forEach((b) => {
+    b.onclick = async () => {
+      const cid = b.dataset.qrate, val = Number(b.dataset.val);
+      try {
+        const res = await api(`api/runs/${encodeURIComponent(state.runId)}/cells/${encodeURIComponent(cid)}/rate?source=${encodeURIComponent(state.scoreSource)}`, {
+          method: "POST", body: JSON.stringify({ overall: val }),
+        });
+        state.runData.run.results[cid] = res.cell;
+        state.runData.summary = res.summary;
+        state.runData.analytics = res.analytics;
+        renderOutputs();
+      } catch (e) { toast(e.message, true); }
+    };
+  });
+
+  root.querySelectorAll("[data-toggle-rubric]").forEach((b) => {
+    b.onclick = () => {
+      const cid = b.dataset.toggleRubric;
+      if (state.openRubric.has(cid)) state.openRubric.delete(cid);
+      else state.openRubric.add(cid);
+      renderOutputs();
+    };
+  });
+
+  root.querySelectorAll("[data-rubric-box]").forEach((box) => {
+    box.querySelectorAll("input[type=range]").forEach((inp) => {
+      inp.oninput = () => { inp.nextElementSibling.textContent = inp.value; };
+    });
+  });
+
+  root.querySelectorAll("[data-save-rubric]").forEach((b) => {
+    b.onclick = async () => {
+      const cid = b.dataset.saveRubric;
+      const box = root.querySelector(`[data-rubric-box="${CSS.escape(cid)}"]`);
+      const payload = { note: box.querySelector("[data-note]").value };
+      box.querySelectorAll("input[type=range]").forEach((inp) => { payload[inp.dataset.dim] = Number(inp.value); });
+      try {
+        const res = await api(`api/runs/${encodeURIComponent(state.runId)}/cells/${encodeURIComponent(cid)}/rate?source=${encodeURIComponent(state.scoreSource)}`, {
+          method: "POST", body: JSON.stringify(payload),
+        });
+        state.runData.run.results[cid] = res.cell;
+        state.runData.summary = res.summary;
+        state.runData.analytics = res.analytics;
+        state.openRubric.delete(cid);
+        renderOutputs();
+        toast("Saved rubric score");
+      } catch (e) { toast(e.message, true); }
+    };
+  });
+
+  root.querySelectorAll("[data-clear-rate]").forEach((b) => {
+    b.onclick = async () => {
+      const cid = b.dataset.clearRate;
+      try {
+        const res = await api(`api/runs/${encodeURIComponent(state.runId)}/cells/${encodeURIComponent(cid)}/rate?source=${encodeURIComponent(state.scoreSource)}`, {
+          method: "POST", body: JSON.stringify({ clear: true }),
+        });
+        state.runData.run.results[cid] = res.cell;
+        state.runData.summary = res.summary;
+        state.runData.analytics = res.analytics;
+        state.openRubric.delete(cid);
+        renderOutputs();
+      } catch (e) { toast(e.message, true); }
+    };
+  });
+
+  root.querySelectorAll("[data-copy]").forEach((b) => {
+    b.onclick = async () => {
+      const text = state.runData.run.results[b.dataset.copy]?.text || "";
+      await navigator.clipboard.writeText(text).catch(() => {});
+      toast("Copied joke");
+    };
+  });
+
+  root.querySelectorAll("[data-regen]").forEach((b) => {
+    b.onclick = () => retryRun([b.dataset.regen]);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// TAB 3: BLIND ARENA
+// ---------------------------------------------------------------------------
+
+async function loadArenaPair() {
+  if (!state.runId) return;
+  state.arenaLastReveal = null;
+  try {
+    const res = await api(`api/runs/${encodeURIComponent(state.runId)}/arena/next?mode=${encodeURIComponent(state.arenaMode)}&category=${encodeURIComponent(state.arenaCat)}`);
+    state.arenaPair = res.pair;
+    renderArena();
+  } catch (e) { toast(e.message, true); }
+}
+
+async function submitArenaVote(winner) {
+  if (!state.arenaPair || state.arenaLastReveal) return;
+  const pair = state.arenaPair;
+  try {
+    const res = await api(`api/runs/${encodeURIComponent(state.runId)}/arena/vote?source=${encodeURIComponent(state.scoreSource)}`, {
+      method: "POST",
+      body: JSON.stringify({ left_id: pair.left.id, right_id: pair.right.id, winner }),
+    });
+    state.runData.summary = res.summary;
+    state.runData.analytics = res.analytics;
+    state.runData.run.votes.push(res.vote);
+    renderRunSelect();
+    if (state.arenaRevealAfter) {
+      state.arenaLastReveal = { winner, reveal: res.reveal };
+      renderArena();
+    } else {
+      await loadArenaPair();
+    }
+  } catch (e) { toast(e.message, true); }
+}
+
+function renderArena() {
+  const root = $("tab-arena-view");
+  if (!state.runData) {
+    root.innerHTML = `<div class="empty"><h3>No benchmark run selected</h3><p>Run a benchmark first, then judge jokes blind side-by-side to compute Elo ratings.</p></div>`;
+    return;
+  }
+  const { run, analytics } = state.runData;
+  const cats = [...new Set((run.test_prompts || []).map((t) => t.category || "Other"))].sort();
+  const pair = state.arenaPair;
+  const rev = state.arenaLastReveal;
+
+  const eloList = state.arenaEloTab === "prompts"
+    ? [...analytics.by_sys_prompt].sort((a, b) => (b.elo ?? 0) - (a.elo ?? 0)).map((x) => ({ name: x.name, sub: "", ...x }))
+    : state.arenaEloTab === "models"
+    ? [...analytics.by_model].sort((a, b) => (b.elo ?? 0) - (a.elo ?? 0)).map((x) => ({ name: x.label, sub: x.model_spec, ...x }))
+    : [...analytics.arms].sort((a, b) => (b.elo ?? 0) - (a.elo ?? 0)).map((x) => ({ name: x.sys_prompt_name, sub: x.model_label, ...x }));
+
+  root.innerHTML = `<div class="arena-shell">
+    <div class="row" style="justify-content:space-between">
+      <div class="row">
+        <div class="seg" id="arena-mode">
+          <button data-mode="all" class="${state.arenaMode === "all" ? "on" : ""}">All Arms</button>
+          <button data-mode="prompts" class="${state.arenaMode === "prompts" ? "on" : ""}" title="Hold model constant, compare system prompts">Isolate Prompts</button>
+          <button data-mode="models" class="${state.arenaMode === "models" ? "on" : ""}" title="Hold system prompt constant, compare models">Isolate Models</button>
+        </div>
+        <select id="arena-cat">
+          <option value="">All categories</option>
+          ${cats.map((c) => `<option value="${esc(c)}" ${c === state.arenaCat ? "selected" : ""}>${esc(c)}</option>`).join("")}
+        </select>
+        <label class="row" style="font-size:12.5px;gap:5px;cursor:pointer">
+          <input type="checkbox" id="arena-rev" ${state.arenaRevealAfter ? "checked" : ""}> Reveal after vote
+        </label>
+      </div>
+      <div class="row">
+        <span class="muted" style="font-size:12.5px">${run.votes.length} votes${pair ? ` · ${pair.remaining_unseen_pairs} unseen pairs` : ""}</span>
+        <button class="sm" id="btn-arena-undo" ${run.votes.length ? "" : "disabled"}>↶ Undo</button>
+      </div>
+    </div>
+
+    ${!pair ? `<div class="card empty">
+      <h3>No eligible matchups for this filter</h3>
+      <p>You need at least 2 completed jokes on the same prompt from different ${state.arenaMode === "prompts" ? "system prompts (same model)" : state.arenaMode === "models" ? "models (same system prompt)" : "arms"}.</p>
+      <button onclick="state.arenaMode='all';state.arenaCat='';loadArenaPair()">Reset filters</button>
+    </div>` : `
+      <div class="tp-banner" style="margin-bottom:0">
+        <span class="badge warn">${esc(pair.test_prompt.category || "General")}</span>
+        <span class="badge">${esc((pair.test_prompt.lang || "en").toUpperCase())}</span>
+        <h2>${esc(pair.test_prompt.prompt)}</h2>
+        ${pair.test_prompt.criteria ? `<div class="muted" style="font-size:12.5px"><b>Criteria:</b> ${esc(pair.test_prompt.criteria)}</div>` : ""}
+      </div>
+
+      <div class="arena-cards">
+        <div class="arena-card ${rev ? (rev.winner === "left" ? "win" : rev.winner === "right" ? "lose" : "") + " locked" : ""}" id="arena-left">
+          <div class="side-tag"><span>Candidate A</span><span class="kbd">A / ←</span></div>
+          <div class="joke-body">${esc(pair.left.text)}</div>
+          ${rev ? `<div class="arena-reveal"><b>${esc(rev.reveal.left.sys_prompt)}</b><span class="muted">${esc(rev.reveal.left.model)}</span></div>` : ""}
+        </div>
+
+        <div class="arena-card ${rev ? (rev.winner === "right" ? "win" : rev.winner === "left" ? "lose" : "") + " locked" : ""}" id="arena-right">
+          <div class="side-tag"><span>Candidate B</span><span class="kbd">B / →</span></div>
+          <div class="joke-body">${esc(pair.right.text)}</div>
+          ${rev ? `<div class="arena-reveal"><b>${esc(rev.reveal.right.sys_prompt)}</b><span class="muted">${esc(rev.reveal.right.model)}</span></div>` : ""}
+        </div>
+      </div>
+
+      <div class="arena-actions">
+        ${rev ? `
+          <button class="primary" id="btn-arena-next">Next Matchup <span class="kbd">Space</span></button>
+        ` : `
+          <button class="primary" data-vote="left">← A is Funnier <span class="kbd">A</span></button>
+          <button data-vote="tie">Tie <span class="kbd">T</span></button>
+          <button class="danger" data-vote="both_bad">Both Bad <span class="kbd">X</span></button>
+          <button class="primary" data-vote="right">B is Funnier → <span class="kbd">B</span></button>
+          <button class="ghost" id="btn-arena-skip">Skip <span class="kbd">S</span></button>
+        `}
+      </div>
+    `}
+
+    <div class="card">
+      <div class="row" style="justify-content:space-between;margin-bottom:10px">
+        <h2 class="card-title" style="margin:0">Live Blind Elo Standings</h2>
+        <div class="seg" id="arena-elo-seg">
+          <button data-et="arms" class="${state.arenaEloTab === "arms" ? "on" : ""}">Prompt × Model</button>
+          <button data-et="prompts" class="${state.arenaEloTab === "prompts" ? "on" : ""}">System Prompts</button>
+          <button data-et="models" class="${state.arenaEloTab === "models" ? "on" : ""}">Models</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="bench">
+          <thead><tr><th>#</th><th>Contender</th><th class="num">Elo</th><th class="num">Matches</th><th class="num">Wins</th><th class="num">Losses</th><th class="num">Ties</th><th class="num">Both Bad</th><th class="num">Win Rate</th></tr></thead>
+          <tbody>
+            ${eloList.map((x, i) => `<tr>
+              <td class="mono muted">${i + 1}</td>
+              <td><b>${esc(x.name)}</b>${x.sub ? ` <span class="muted">· ${esc(x.sub)}</span>` : ""}</td>
+              <td class="num"><b>${x.matches ? x.elo : "1500"}</b></td>
+              <td class="num">${x.matches}</td>
+              <td class="num">${x.wins}</td>
+              <td class="num">${x.losses}</td>
+              <td class="num">${x.ties}</td>
+              <td class="num">${x.both_bad}</td>
+              <td class="num">${x.win_rate != null ? `${x.win_rate}%` : "–"}</td>
+            </tr>`).join("")}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>`;
+
+  root.querySelectorAll("#arena-mode button").forEach((b) => {
+    b.onclick = () => { state.arenaMode = b.dataset.mode; loadArenaPair(); };
+  });
+  $("arena-cat").onchange = (e) => { state.arenaCat = e.target.value; loadArenaPair(); };
+  $("arena-rev").onchange = (e) => { state.arenaRevealAfter = e.target.checked; };
+  $("btn-arena-undo").onclick = async () => {
+    try {
+      const res = await api(`api/runs/${encodeURIComponent(state.runId)}/arena/undo?source=${encodeURIComponent(state.scoreSource)}`, { method: "POST" });
+      state.runData.summary = res.summary;
+      state.runData.analytics = res.analytics;
+      if (res.removed) state.runData.run.votes.pop();
+      renderRunSelect();
+      renderArena();
+      toast("Undid last vote");
+    } catch (e) { toast(e.message, true); }
+  };
+  root.querySelectorAll("#arena-elo-seg button").forEach((b) => {
+    b.onclick = () => { state.arenaEloTab = b.dataset.et; renderArena(); };
+  });
+  if ($("arena-left")) $("arena-left").onclick = () => submitArenaVote("left");
+  if ($("arena-right")) $("arena-right").onclick = () => submitArenaVote("right");
+  root.querySelectorAll("[data-vote]").forEach((b) => { b.onclick = () => submitArenaVote(b.dataset.vote); });
+  if ($("btn-arena-skip")) $("btn-arena-skip").onclick = () => loadArenaPair();
+  if ($("btn-arena-next")) $("btn-arena-next").onclick = () => loadArenaPair();
+}
+
+// ---------------------------------------------------------------------------
+// TAB 4: SETUP & RUN
+// ---------------------------------------------------------------------------
+
+function renderSetup() {
+  const root = $("tab-setup-view");
+  const ws = state.workspace;
+  if (!ws) return;
+  const totalCalls = state.selSp.size * state.selModels.size * state.selTp.size * state.launchSamples;
+  const provBadges = state.providers.map((p) =>
+    `<span class="badge ${p.has_key ? "ok" : "warn"}">${esc(p.name)}${p.has_key ? " ✓" : " (no key)"}</span>`
+  ).join(" ");
+
+  const jc = ws.judge_config || {};
+  const hasRun = Boolean(state.runData);
+  const sum = state.runData?.summary;
+
+  root.innerHTML = `<div class="stack">
+    <div class="card">
+      <div class="row" style="justify-content:space-between;margin-bottom:10px">
+        <h2 class="card-title" style="margin:0">Launch Benchmark Matrix <span class="sub">· Providers from config.yaml: ${provBadges || "<span class='badge err'>none configured</span>"}</span></h2>
+        <div class="row">
+          <input type="text" id="launch-name" placeholder="Run name (optional)…" value="${esc(state.launchName)}" style="width:210px">
+          <label class="row" style="font-size:12.5px;gap:5px">Samples
+            <input type="number" id="launch-samples" min="1" max="10" value="${state.launchSamples}" style="width:62px">
+          </label>
+          <label class="row" style="font-size:12.5px;gap:5px">Concurrency
+            <input type="number" id="launch-conc" min="1" max="16" value="${state.launchConcurrency}" style="width:62px">
+          </label>
+          <button class="primary" id="btn-launch-run" ${totalCalls ? "" : "disabled"}>▶ Launch (${totalCalls} calls)</button>
+        </div>
+      </div>
+
+      <div class="picker-grid">
+        <div class="pick-box">
+          <div class="pb-head">
+            <span>System Prompts (${state.selSp.size}/${ws.system_prompts.length})</span>
+            <span class="spacer"></span>
+            <button class="sm ghost" data-sel-all="sp">All</button>
+            <button class="sm ghost" data-sel-none="sp">None</button>
+          </div>
+          <div class="pick-list">
+            ${ws.system_prompts.map((s) => `<label class="pick-item">
+              <input type="checkbox" data-pick-sp="${esc(s.id)}" ${state.selSp.has(s.id) ? "checked" : ""}>
+              <span><b>${esc(s.name)}</b><br><span class="muted" style="font-size:11.5px">${esc(s.description || s.system.slice(0, 70))}</span></span>
+            </label>`).join("")}
+          </div>
+        </div>
+
+        <div class="pick-box">
+          <div class="pb-head">
+            <span>Models (${state.selModels.size}/${ws.models.length})</span>
+            <span class="spacer"></span>
+            <button class="sm ghost" data-sel-all="m">All</button>
+            <button class="sm ghost" data-sel-none="m">None</button>
+          </div>
+          <div class="pick-list">
+            ${ws.models.map((m) => `<label class="pick-item">
+              <input type="checkbox" data-pick-m="${esc(m.id)}" ${state.selModels.has(m.id) ? "checked" : ""}>
+              <span><b>${esc(m.label || m.model_id)}</b><br><span class="faint mono" style="font-size:11px">${esc(m.model_id)}</span></span>
+            </label>`).join("")}
+          </div>
+        </div>
+
+        <div class="pick-box">
+          <div class="pb-head">
+            <span>Test Prompts (${state.selTp.size}/${ws.test_prompts.length})</span>
+            <span class="spacer"></span>
+            <button class="sm ghost" data-sel-all="tp">All</button>
+            <button class="sm ghost" data-sel-lang="en">EN</button>
+            <button class="sm ghost" data-sel-lang="ru">RU</button>
+            <button class="sm ghost" data-sel-none="tp">None</button>
+          </div>
+          <div class="pick-list">
+            ${ws.test_prompts.map((t) => `<label class="pick-item">
+              <input type="checkbox" data-pick-tp="${esc(t.id)}" ${state.selTp.has(t.id) ? "checked" : ""}>
+              <span><span class="badge">${esc(t.category || "Gen")}</span> ${esc(t.prompt)}</span>
+            </label>`).join("")}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row" style="justify-content:space-between;margin-bottom:10px">
+        <h2 class="card-title" style="margin:0">Automated LLM-as-Judge <span class="sub">· Scores Funniness, Originality, Timing, Adherence (1–5) + 1-sentence critique</span></h2>
+        <div class="row">
+          <button class="sm" id="btn-save-judge">Save Judge Config</button>
+          <button class="sm primary" id="btn-run-judge-unjudged" ${!hasRun || sum?.judge_running || !sum?.done ? "disabled" : ""}>⚖ Judge Unjudged (${sum ? sum.done - sum.judged : 0})</button>
+          <button class="sm" id="btn-run-judge-all" ${!hasRun || sum?.judge_running || !sum?.done ? "disabled" : ""}>Re-Judge All</button>
+        </div>
+      </div>
+      <div class="form-grid" style="margin-bottom:10px">
+        <label class="fld"><span>Judge Model (provider/model)</span>
+          <input type="text" class="mono" id="j-model" value="${esc(jc.model_id || "")}" list="known-models">
+          <datalist id="known-models">${ws.models.map((m) => `<option value="${esc(m.model_id)}">`).join("")}</datalist>
+        </label>
+        <label class="fld"><span>Extra Params JSON (e.g. {"reasoning":{"enabled":false}})</span>
+          <input type="text" class="mono" id="j-params" value="${esc(JSON.stringify(jc.params || {}))}">
+        </label>
+        <label class="fld"><span>Temperature</span>
+          <input type="number" step="0.05" min="0" max="2" id="j-temp" value="${jc.temperature ?? 0.1}">
+        </label>
+      </div>
+      <details>
+        <summary class="muted" style="font-size:12.5px;cursor:pointer">Edit Judge Rubric System Prompt</summary>
+        <div style="margin-top:8px;display:flex;flex-direction:column;gap:6px">
+          <textarea id="j-sys" rows="8" class="mono">${esc(jc.system_prompt || state.defaultJudgePrompt)}</textarea>
+          <div><button class="sm" id="btn-reset-judge">Reset default judge rubric</button></div>
+        </div>
+      </details>
+    </div>
+
+    <div class="card">
+      <div class="row" style="justify-content:space-between;margin-bottom:14px">
+        <div class="seg" id="lib-seg">
+          <button data-sub="prompts" class="${state.setupSub === "prompts" ? "on" : ""}">System Prompts (${ws.system_prompts.length})</button>
+          <button data-sub="models" class="${state.setupSub === "models" ? "on" : ""}">Models (${ws.models.length})</button>
+          <button data-sub="tests" class="${state.setupSub === "tests" ? "on" : ""}">Test Prompts (${ws.test_prompts.length})</button>
+        </div>
+        <div class="row" id="lib-actions"></div>
+      </div>
+      <div id="lib-body" class="stack"></div>
+    </div>
+  </div>`;
+
+  wireSetupLauncher(root);
+  renderLibrarySub();
+}
+
+function wireSetupLauncher(root) {
+  const ws = state.workspace;
+  $("launch-name").oninput = (e) => { state.launchName = e.target.value; };
+  $("launch-samples").onchange = (e) => { state.launchSamples = Math.max(1, Math.min(10, Number(e.target.value) || 1)); renderSetup(); };
+  $("launch-conc").onchange = (e) => { state.launchConcurrency = Math.max(1, Math.min(16, Number(e.target.value) || 4)); };
+
+  root.querySelectorAll("[data-pick-sp]").forEach((cb) => {
+    cb.onchange = () => { cb.checked ? state.selSp.add(cb.dataset.pickSp) : state.selSp.delete(cb.dataset.pickSp); renderSetup(); };
+  });
+  root.querySelectorAll("[data-pick-m]").forEach((cb) => {
+    cb.onchange = () => { cb.checked ? state.selModels.add(cb.dataset.pickM) : state.selModels.delete(cb.dataset.pickM); renderSetup(); };
+  });
+  root.querySelectorAll("[data-pick-tp]").forEach((cb) => {
+    cb.onchange = () => { cb.checked ? state.selTp.add(cb.dataset.pickTp) : state.selTp.delete(cb.dataset.pickTp); renderSetup(); };
+  });
+
+  root.querySelectorAll("[data-sel-all]").forEach((b) => {
+    b.onclick = () => {
+      const k = b.dataset.selAll;
+      if (k === "sp") state.selSp = new Set(ws.system_prompts.map((x) => x.id));
+      if (k === "m") state.selModels = new Set(ws.models.map((x) => x.id));
+      if (k === "tp") state.selTp = new Set(ws.test_prompts.map((x) => x.id));
+      renderSetup();
+    };
+  });
+  root.querySelectorAll("[data-sel-none]").forEach((b) => {
+    b.onclick = () => {
+      const k = b.dataset.selNone;
+      if (k === "sp") state.selSp.clear();
+      if (k === "m") state.selModels.clear();
+      if (k === "tp") state.selTp.clear();
+      renderSetup();
+    };
+  });
+  root.querySelectorAll("[data-sel-lang]").forEach((b) => {
+    b.onclick = () => {
+      const lang = b.dataset.selLang;
+      state.selTp = new Set(ws.test_prompts.filter((t) => (t.lang || "en") === lang).map((t) => t.id));
+      renderSetup();
+    };
+  });
+
+  $("btn-launch-run").onclick = async () => {
+    try {
+      const res = await api("api/runs", {
+        method: "POST",
+        body: JSON.stringify({
+          name: state.launchName,
+          sys_prompt_ids: [...state.selSp],
+          model_ids: [...state.selModels],
+          test_prompt_ids: [...state.selTp],
+          samples: state.launchSamples,
+          concurrency: state.launchConcurrency,
+        }),
+      });
+      state.launchName = "";
+      state.runs.unshift(res.summary);
+      await selectRun(res.run_id);
+      setTab("outputs");
+      toast(`Started “${res.summary.name}”`);
+    } catch (e) { toast(e.message, true); }
+  };
+
+  const readJudgeForm = () => {
+    let params = {};
+    try { params = JSON.parse($("j-params").value.trim() || "{}"); }
+    catch { throw new Error("Invalid Judge Extra Params JSON"); }
+    return {
+      model_id: $("j-model").value.trim(),
+      params,
+      temperature: Number($("j-temp").value) || 0.1,
+      max_tokens: 500,
+      system_prompt: $("j-sys").value,
+    };
+  };
+
+  $("btn-save-judge").onclick = async () => {
+    try {
+      ws.judge_config = readJudgeForm();
+      await saveWorkspace();
+      toast("Judge config saved");
+    } catch (e) { toast(e.message, true); }
+  };
+  $("btn-reset-judge").onclick = () => { $("j-sys").value = state.defaultJudgePrompt; };
+  $("btn-run-judge-unjudged").onclick = async () => {
+    try { ws.judge_config = readJudgeForm(); await saveWorkspace(); await startJudge(true); }
+    catch (e) { toast(e.message, true); }
+  };
+  $("btn-run-judge-all").onclick = async () => {
+    try { ws.judge_config = readJudgeForm(); await saveWorkspace(); await startJudge(false); }
+    catch (e) { toast(e.message, true); }
+  };
+
+  root.querySelectorAll("#lib-seg button").forEach((b) => {
+    b.onclick = () => { state.setupSub = b.dataset.sub; renderSetup(); };
+  });
+}
+
+function renderLibrarySub() {
+  const ws = state.workspace;
+  const actions = $("lib-actions");
+  const body = $("lib-body");
+
+  if (state.setupSub === "prompts") {
+    actions.innerHTML = `
+      <button class="sm" id="btn-imp-bee">🐝 Import Scintilla (bee.py)</button>
+      <button class="sm primary" id="btn-add-sp">+ Add System Prompt</button>`;
+    body.innerHTML = ws.system_prompts.map((sp, i) => `
+      <div class="lib-item" data-sp-idx="${i}">
+        <div class="lib-head">
+          <input type="text" value="${esc(sp.name)}" data-f="name" style="font-weight:600;width:220px" placeholder="Prompt name">
+          <input type="text" value="${esc(sp.description || "")}" data-f="description" style="flex:1;min-width:180px" placeholder="Short description">
+          <label class="row" style="font-size:12px;gap:4px">Temp <input type="number" step="0.05" min="0" max="2" value="${sp.temperature ?? 0.9}" data-f="temperature" style="width:66px"></label>
+          <label class="row" style="font-size:12px;gap:4px">MaxTok <input type="number" step="20" min="20" max="4000" value="${sp.max_tokens ?? 220}" data-f="max_tokens" style="width:76px"></label>
+          <button class="sm" data-clone-sp="${i}">Clone</button>
+          <button class="sm danger" data-del-sp="${i}">Delete</button>
+        </div>
+        <textarea rows="4" data-f="system" placeholder="System prompt text…">${esc(sp.system || "")}</textarea>
+        <details>
+          <summary class="muted" style="font-size:12px;cursor:pointer">Few-shot examples (${(sp.examples || []).length}) &amp; extra params JSON</summary>
+          <div class="form-grid" style="margin-top:8px">
+            <label class="fld"><span>Few-shot examples JSON: [["user prompt", "ideal joke"], ...]</span>
+              <textarea rows="3" class="mono" data-f="examples">${esc(JSON.stringify(sp.examples || [], null, 2))}</textarea>
+            </label>
+            <label class="fld"><span>Extra params JSON (merged into extra_body)</span>
+              <textarea rows="3" class="mono" data-f="extra_params">${esc(JSON.stringify(sp.extra_params || {}, null, 2))}</textarea>
+            </label>
+          </div>
+        </details>
+      </div>
+    `).join("") + `<div><button class="primary" id="btn-save-sps">Save System Prompts</button></div>`;
+
+    $("btn-imp-bee").onclick = async () => {
+      try {
+        const res = await api("api/workspace/import-bee", { method: "POST" });
+        state.workspace = res.workspace;
+        toast(res.added ? `Imported ${res.added} Scintilla prompt(s)` : "Scintilla prompts already imported");
+        renderSetup();
+      } catch (e) { toast(e.message, true); }
+    };
+    $("btn-add-sp").onclick = () => {
+      const id = "sp_" + Math.random().toString(36).slice(2, 8);
+      ws.system_prompts.push({ id, name: "New System Prompt", description: "", lang: "any", system: "Write a sharp, original joke for the user's prompt. Return ONLY the joke.", examples: [], temperature: 0.9, max_tokens: 220, extra_params: {} });
+      state.selSp.add(id);
+      saveWorkspace().then(renderSetup);
+    };
+    body.querySelectorAll("[data-clone-sp]").forEach((b) => {
+      b.onclick = () => {
+        const orig = ws.system_prompts[Number(b.dataset.cloneSp)];
+        const copy = JSON.parse(JSON.stringify(orig));
+        copy.id = "sp_" + Math.random().toString(36).slice(2, 8);
+        copy.name = orig.name + " (copy)";
+        ws.system_prompts.push(copy);
+        state.selSp.add(copy.id);
+        saveWorkspace().then(renderSetup);
+      };
+    });
+    body.querySelectorAll("[data-del-sp]").forEach((b) => {
+      b.onclick = () => {
+        const [removed] = ws.system_prompts.splice(Number(b.dataset.delSp), 1);
+        if (removed) state.selSp.delete(removed.id);
+        saveWorkspace().then(renderSetup);
+      };
+    });
+    $("btn-save-sps").onclick = async () => {
+      try {
+        body.querySelectorAll("[data-sp-idx]").forEach((el) => {
+          const sp = ws.system_prompts[Number(el.dataset.spIdx)];
+          sp.name = el.querySelector('[data-f="name"]').value.trim() || "Untitled";
+          sp.description = el.querySelector('[data-f="description"]').value.trim();
+          sp.temperature = Number(el.querySelector('[data-f="temperature"]').value);
+          sp.max_tokens = Number(el.querySelector('[data-f="max_tokens"]').value);
+          sp.system = el.querySelector('[data-f="system"]').value;
+          sp.examples = JSON.parse(el.querySelector('[data-f="examples"]').value.trim() || "[]");
+          sp.extra_params = JSON.parse(el.querySelector('[data-f="extra_params"]').value.trim() || "{}");
+        });
+        await saveWorkspace();
+        toast("Saved system prompts");
+        renderSetup();
+      } catch (e) { toast("JSON error: " + e.message, true); }
+    };
+  } else if (state.setupSub === "models") {
+    actions.innerHTML = `
+      <button class="sm" id="btn-browse-models">⌕ Browse Provider Models</button>
+      <button class="sm primary" id="btn-add-model">+ Add Model</button>`;
+    body.innerHTML = ws.models.map((m, i) => `
+      <div class="lib-item" data-m-idx="${i}">
+        <div class="form-grid">
+          <label class="fld"><span>Display Label</span><input type="text" value="${esc(m.label || "")}" data-f="label"></label>
+          <label class="fld"><span>Provider / Model ID</span><input type="text" class="mono" value="${esc(m.model_id || "")}" data-f="model_id" placeholder="openrouter/anthropic/claude-sonnet-4"></label>
+          <label class="fld"><span>Extra Params JSON</span><input type="text" class="mono" value="${esc(JSON.stringify(m.params || {}))}" data-f="params"></label>
+        </div>
+        <div class="row" style="justify-content:space-between">
+          <span class="muted" style="font-size:12px" id="ping-out-${i}">${esc(m.notes || "")}</span>
+          <div class="row">
+            <button class="sm" data-ping-m="${i}">⚡ Test Ping</button>
+            <button class="sm danger" data-del-m="${i}">Delete</button>
+          </div>
+        </div>
+      </div>
+    `).join("") + `<div><button class="primary" id="btn-save-models">Save Models</button></div>`;
+
+    $("btn-browse-models").onclick = () => openModelsModal();
+    $("btn-add-model").onclick = () => {
+      const id = "m_" + Math.random().toString(36).slice(2, 8);
+      const pref = state.providers[0]?.name || "openrouter";
+      ws.models.push({ id, label: "New Model", model_id: `${pref}/`, params: {}, notes: "" });
+      state.selModels.add(id);
+      saveWorkspace().then(renderSetup);
+    };
+    body.querySelectorAll("[data-del-m]").forEach((b) => {
+      b.onclick = () => {
+        const [rem] = ws.models.splice(Number(b.dataset.delM), 1);
+        if (rem) state.selModels.delete(rem.id);
+        saveWorkspace().then(renderSetup);
+      };
+    });
+    body.querySelectorAll("[data-ping-m]").forEach((b) => {
+      b.onclick = async () => {
+        const idx = Number(b.dataset.pingM);
+        const el = body.querySelector(`[data-m-idx="${idx}"]`);
+        const out = $(`ping-out-${idx}`);
+        out.textContent = "Testing…";
+        try {
+          const params = JSON.parse(el.querySelector('[data-f="params"]').value.trim() || "{}");
+          const model_id = el.querySelector('[data-f="model_id"]').value.trim();
+          const res = await api("api/models/test", { method: "POST", body: JSON.stringify({ model_id, params }) });
+          out.innerHTML = `<span style="color:var(--ok)">✓ OK (${res.ms} ms) — “${esc(res.reply)}”</span>`;
+        } catch (e) {
+          out.innerHTML = `<span style="color:var(--err)">✕ ${esc(e.message)}</span>`;
+        }
+      };
+    });
+    $("btn-save-models").onclick = async () => {
+      try {
+        body.querySelectorAll("[data-m-idx]").forEach((el) => {
+          const m = ws.models[Number(el.dataset.mIdx)];
+          m.label = el.querySelector('[data-f="label"]').value.trim();
+          m.model_id = el.querySelector('[data-f="model_id"]').value.trim();
+          m.params = JSON.parse(el.querySelector('[data-f="params"]').value.trim() || "{}");
+        });
+        await saveWorkspace();
+        toast("Saved models");
+        renderSetup();
+      } catch (e) { toast("JSON error: " + e.message, true); }
+    };
+  } else {
+    actions.innerHTML = `<button class="sm primary" id="btn-add-tp">+ Add Test Prompt</button>`;
+    body.innerHTML = ws.test_prompts.map((t, i) => `
+      <div class="lib-item" data-tp-idx="${i}">
+        <div class="row">
+          <input type="text" value="${esc(t.category || "")}" data-f="category" style="width:150px" placeholder="Category">
+          <select data-f="lang" style="width:74px">
+            <option value="en" ${(t.lang || "en") === "en" ? "selected" : ""}>EN</option>
+            <option value="ru" ${t.lang === "ru" ? "selected" : ""}>RU</option>
+          </select>
+          <input type="text" value="${esc(t.criteria || "")}" data-f="criteria" style="flex:1;min-width:180px" placeholder="Judge / eval criteria (optional)">
+          <button class="sm danger" data-del-tp="${i}">Delete</button>
+        </div>
+        <textarea rows="2" data-f="prompt" placeholder="Joke prompt…">${esc(t.prompt || "")}</textarea>
+      </div>
+    `).join("") + `<div><button class="primary" id="btn-save-tps">Save Test Prompts</button></div>`;
+
+    $("btn-add-tp").onclick = () => {
+      const id = "tp_" + Math.random().toString(36).slice(2, 8);
+      ws.test_prompts.push({ id, category: "Custom", lang: "en", prompt: "", criteria: "", enabled: true });
+      state.selTp.add(id);
+      saveWorkspace().then(renderSetup);
+    };
+    body.querySelectorAll("[data-del-tp]").forEach((b) => {
+      b.onclick = () => {
+        const [rem] = ws.test_prompts.splice(Number(b.dataset.delTp), 1);
+        if (rem) state.selTp.delete(rem.id);
+        saveWorkspace().then(renderSetup);
+      };
+    });
+    $("btn-save-tps").onclick = async () => {
+      body.querySelectorAll("[data-tp-idx]").forEach((el) => {
+        const t = ws.test_prompts[Number(el.dataset.tpIdx)];
+        t.category = el.querySelector('[data-f="category"]').value.trim() || "General";
+        t.lang = el.querySelector('[data-f="lang"]').value;
+        t.criteria = el.querySelector('[data-f="criteria"]').value.trim();
+        t.prompt = el.querySelector('[data-f="prompt"]').value.trim();
+      });
+      await saveWorkspace();
+      toast("Saved test prompts");
+      renderSetup();
+    };
+  }
+}
+
+async function saveWorkspace() {
+  const res = await api("api/workspace", { method: "PUT", body: JSON.stringify(state.workspace) });
+  state.workspace = res.workspace;
+}
+
+async function retryRun(cellIds = null) {
+  if (!state.runId) return;
+  try {
+    await api(`api/runs/${encodeURIComponent(state.runId)}/retry`, {
+      method: "POST", body: JSON.stringify(cellIds ? { cell_ids: cellIds } : {}),
+    });
+    toast(cellIds ? "Regenerating cell…" : "Retrying failed/pending cells…");
+  } catch (e) { toast(e.message, true); }
+}
+
+async function startJudge(onlyUnjudged) {
+  if (!state.runId) return;
+  try {
+    await api(`api/runs/${encodeURIComponent(state.runId)}/judge`, {
+      method: "POST",
+      body: JSON.stringify({ judge_config: state.workspace.judge_config, only_unjudged: onlyUnjudged }),
+    });
+    toast("LLM Judge started…");
+    if (state.runData) { state.runData.summary.judge_running = true; renderProgress(); }
+  } catch (e) { toast(e.message, true); }
+}
+
+// ---------------------------------------------------------------------------
+// Provider Model Browser Modal
+// ---------------------------------------------------------------------------
+
+async function openModelsModal() {
+  if (!state.providers.length) { toast("No providers configured in config.yaml", true); return; }
+  $("browse-provider").innerHTML = state.providers.map((p) => `<option value="${esc(p.name)}">${esc(p.name)}</option>`).join("");
+  $("models-modal").hidden = false;
+  await fetchProviderModels(false);
+}
+
+async function fetchProviderModels(refresh) {
+  const name = $("browse-provider").value;
+  $("browse-list").innerHTML = `<div class="muted" style="padding:12px">Loading models from ${esc(name)}…</div>`;
+  try {
+    const res = await api(`api/providers/${encodeURIComponent(name)}/models${refresh ? "?refresh=1" : ""}`);
+    state.browseModels = res.models || [];
+    renderBrowseList();
+  } catch (e) {
+    $("browse-list").innerHTML = `<div style="color:var(--err);padding:12px">${esc(e.message)}</div>`;
+  }
+}
+
+function renderBrowseList() {
+  const q = $("browse-q").value.trim().toLowerCase();
+  const list = state.browseModels.filter((id) => !q || id.toLowerCase().includes(q)).slice(0, 120);
+  const existing = new Set(state.workspace.models.map((m) => m.model_id));
+  $("browse-list").innerHTML = list.map((id) => {
+    const has = existing.has(id);
+    return `<div class="model-opt"><span>${esc(id)}</span><button class="sm ${has ? "" : "primary"}" data-add-bm="${esc(id)}" ${has ? "disabled" : ""}>${has ? "Added" : "+ Add"}</button></div>`;
+  }).join("") || `<div class="muted" style="padding:12px">No matching models.</div>`;
+
+  $("browse-list").querySelectorAll("[data-add-bm]").forEach((b) => {
+    b.onclick = async () => {
+      const spec = b.dataset.addBm;
+      const id = "m_" + Math.random().toString(36).slice(2, 8);
+      state.workspace.models.push({ id, label: spec.split("/").slice(-1)[0], model_id: spec, params: {}, notes: "" });
+      state.selModels.add(id);
+      await saveWorkspace();
+      b.textContent = "Added"; b.disabled = true; b.classList.remove("primary");
+      renderSetup();
+    };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Global Event Listeners & Keyboard Shortcuts
+// ---------------------------------------------------------------------------
+
+document.querySelectorAll(".tabs button").forEach((b) => { b.onclick = () => setTab(b.dataset.tab); });
+$("run-select").onchange = (e) => selectRun(e.target.value);
+$("btn-rename-run").onclick = async () => {
+  if (!state.runId || !state.runData) return;
+  const cur = state.runData.run.name || "";
+  const next = prompt("Rename benchmark run:", cur);
+  if (!next || !next.trim() || next.trim() === cur) return;
+  try {
+    const res = await api(`api/runs/${encodeURIComponent(state.runId)}`, { method: "PATCH", body: JSON.stringify({ name: next.trim() }) });
+    state.runData.run.name = res.summary.name;
+    state.runData.summary = res.summary;
+    const idx = state.runs.findIndex((r) => r.id === state.runId);
+    if (idx >= 0) state.runs[idx] = res.summary;
+    renderRunSelect();
+    toast("Renamed run");
+  } catch (e) { toast(e.message, true); }
+};
+$("btn-export-csv").onclick = () => { if (state.runId) location.href = `api/runs/${encodeURIComponent(state.runId)}/export?format=csv`; };
+$("btn-export-json").onclick = () => { if (state.runId) location.href = `api/runs/${encodeURIComponent(state.runId)}/export?format=json`; };
+$("btn-delete-run").onclick = async () => {
+  if (!state.runId || !confirm("Delete this benchmark run permanently?")) return;
+  try {
+    await api(`api/runs/${encodeURIComponent(state.runId)}`, { method: "DELETE" });
+    state.runs = state.runs.filter((r) => r.id !== state.runId);
+    await selectRun(state.runs[0]?.id || null);
+    toast("Run deleted");
+  } catch (e) { toast(e.message, true); }
+};
+$("btn-cancel-active").onclick = async () => {
+  if (!state.runId) return;
+  const kind = $("btn-cancel-active").dataset.kind;
+  const ep = kind === "judge" ? "judge/cancel" : "cancel";
+  await api(`api/runs/${encodeURIComponent(state.runId)}/${ep}`, { method: "POST" }).catch(() => {});
+  toast("Stopping…");
+};
+
+$("close-models-modal").onclick = () => { $("models-modal").hidden = true; };
+$("models-modal").onclick = (e) => { if (e.target === $("models-modal")) $("models-modal").hidden = true; };
+$("browse-provider").onchange = () => fetchProviderModels(false);
+$("browse-refresh").onclick = () => fetchProviderModels(true);
+$("browse-q").oninput = () => renderBrowseList();
+
+$("btn-theme").onclick = () => {
+  const cur = document.documentElement.dataset.theme;
+  const dark = cur ? cur === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  const next = dark ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem("je-theme", next); } catch {}
+};
+try { const t = localStorage.getItem("je-theme"); if (t) document.documentElement.dataset.theme = t; } catch {}
+
+// Arena keyboard shortcuts
+document.addEventListener("keydown", (e) => {
+  if (state.tab !== "arena" || !state.arenaPair) return;
+  if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) return;
+  const k = e.key.toLowerCase();
+  if (state.arenaLastReveal) {
+    if (k === " " || k === "enter" || k === "n") { e.preventDefault(); loadArenaPair(); }
+    return;
+  }
+  if (k === "a" || e.key === "ArrowLeft") { e.preventDefault(); submitArenaVote("left"); }
+  else if (k === "b" || e.key === "ArrowRight") { e.preventDefault(); submitArenaVote("right"); }
+  else if (k === "t" || e.key === "ArrowDown") { e.preventDefault(); submitArenaVote("tie"); }
+  else if (k === "x") { e.preventDefault(); submitArenaVote("both_bad"); }
+  else if (k === "s") { e.preventDefault(); loadArenaPair(); }
+});
+
+bootstrap().finally(connectSSE);
+</script>
+</body>
+</html>
