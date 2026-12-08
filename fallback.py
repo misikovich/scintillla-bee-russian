@@ -10,8 +10,7 @@ The first model gets no retries and a short connect timeout when it has a fallba
 import logging
 from typing import Any, AsyncIterator, Callable
 
-import httpx
-from openai import AsyncOpenAI
+from openai import AsyncOpenAI, Timeout
 
 import viewer
 
@@ -22,7 +21,7 @@ Attempt = tuple[AsyncOpenAI, str, dict[str, Any] | None]
 _clients: dict[tuple, AsyncOpenAI] = {}
 
 
-def client(name: str, providers: dict[str, Any], max_retries: int | None = None, timeout: httpx.Timeout | None = None) -> tuple[AsyncOpenAI, str]:
+def client(name: str, providers: dict[str, Any], max_retries: int | None = None, timeout: Timeout | None = None) -> tuple[AsyncOpenAI, str]:
     """An OpenAI client for "provider/model[:vision]" and the model id to send. Clients are cached."""
     provider, model = name.removesuffix(":vision").split("/", 1)
     cfg = providers[provider]
@@ -43,7 +42,7 @@ def attempts(
     params = params or {}
     quick = {}
     if fallback or read_timeout:
-        quick = dict(timeout=httpx.Timeout(read_timeout or 60, connect=min(5.0, read_timeout) if read_timeout else 5))
+        quick = dict(timeout=Timeout(read_timeout or 60, connect=min(5.0, read_timeout) if read_timeout else 5))
         if fallback:
             quick["max_retries"] = 0
     result = [(*client(name, providers, **quick), params or None)]

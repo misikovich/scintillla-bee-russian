@@ -412,7 +412,7 @@ async def events(request: web.Request) -> web.StreamResponse:
             except asyncio.TimeoutError:
                 msg = f"event: state\ndata: {json.dumps(state(), ensure_ascii=False, default=str)}\n\n".encode()
             await resp.write(msg)
-    except (ConnectionResetError, asyncio.CancelledError):
+    except ConnectionResetError:
         pass
     finally:
         subscribers.discard(q)

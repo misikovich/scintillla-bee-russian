@@ -1,0 +1,15 @@
+# Whitelist matching .gitignore: keep data/ (1.9 GB+), .venv/, .git/, .env and dev files out of the build context
+*
+
+!requirements.txt
+!llmcord.py
+!bee.py
+!fallback.py
+!satellite.py
+!imagegen.py
+!viewer.py
+!voice.py
+!viewer.html
+!config.yaml
+!sounds/*.ogg
+!sounds/*.json

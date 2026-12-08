@@ -9,6 +9,7 @@
 !viewer.html
 
 !Dockerfile
+!.dockerignore
 !config.yaml
 !docker-compose.yaml
 !searxng/
