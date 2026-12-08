@@ -4,7 +4,7 @@ A voice message is an Ogg/Opus attachment with `duration_secs` and a `waveform` 
 sent with the IS_VOICE_MESSAGE flag and no text. The bot image has no ffmpeg, so the sound is converted once, on a
 machine that has it:
 
-    python voice.py sounds/panic.mp3     # writes sounds/panic.ogg and sounds/panic.json (duration and waveform)
+    python bot/voice.py sounds/panic.mp3     # writes sounds/panic.ogg and sounds/panic.json (duration and waveform)
 
 and the bot sends the .ogg with the numbers from the .json (`panic_sound: sounds/panic.ogg` in config.yaml).
 """

@@ -1,13 +1,11 @@
 """Image generation: Scintilla draws when someone asks her to. The satellite's router (satellite.py) decides that a
 message asks for a picture and writes a short request ("draw": ...). This module does the rest:
 
-1. prompt:   a vision model (DeepSeek :vision, low reasoning) reads the request, the last turns and the attached images
-             (the newest message's and the replied-to one's, e.g. her own earlier drawing) and writes the image prompt.
-             The image model is text-to-image only, so an "edit" of an attached picture is a redraw from its description.
-2. generate: the image model (Recraft via OpenRouter's Images API) draws it. With `free_model` set, every picture tries
-             that one first (OpenRouter's `:free` tier, 50 requests/day) and quietly falls back to `model` when it fails
-             (429 once the day's free requests are used up), so it goes back to free on its own the next day. Not on a 400:
-             that's the prompt rejected (moderation), and the paid model would reject it too.
+1. prompt:   a vision model (low reasoning) reads the request, recent turns, and attached images (newest and replied-to
+             message) and writes the image prompt. The image model is text-to-image only, so an "edit" is a redraw
+             from its description.
+2. generate: the image model (OpenRouter's Images API) draws it. If `free_model` is set, it's tried first before
+             falling back to `model` on non-moderation errors; HTTP 400 moderation raises ModerationError immediately.
 3. note:     a system note for her reply ("you drew: ..."), the picture is attached to that reply.
 
 The prompt used is kept on her reply (MsgNode.drawing), so "make it bluer" changes that prompt instead of starting over.
@@ -25,10 +23,8 @@ from typing import Any
 
 import httpx
 
-import fallback
-import viewer
-
-from satellite import text_of, transcript
+from . import fallback, viewer
+from .satellite import text_of, transcript
 
 PROMPT_WRITER = """You write prompts for a text-to-image model for Scintilla, a bee in a Discord chat, who was asked to draw something.
 You get the chat (oldest first), the request, and maybe pictures: the ones attached to the newest message or to the message it replies to.
@@ -80,13 +76,10 @@ NOTES = {
 }
 
 LANGUAGES = {"ru": "Russian", "en": "English"}
-# Recraft's moderation 400s on some obscene words in the prompt (хуй, пизда, cunt, sometimes pussy...). A zero-width space
-# between their letters gets them through and they're still drawn right (9/9 on 2026-11-21; stars came out garbled, Latin
-# lookalike letters mostly right but "сunt" became "сунт"). Done in code: the writer can't type invisible characters.
-# False positives are harmless (the space is invisible), so the roots are broad
+# Recraft's moderation 400s on some obscene words in the prompt. Inserting a zero-width space between their letters
+# bypasses the filter while rendering the text cleanly (stars/lookalikes/leet garbled it). False positives are harmless.
 OBSCENE_RE = re.compile(
     r"\b\w*(?:ху[йеёяюи]|пи[зс]д|залуп|муди|мудак|влагалищ|член|хер|(?<![^\W\d_аоуыиъ])[её]б[аоуилёнш]|"
-    # more that Recraft 400'd on 2026-11-22
     r"шлюх|жоп|говн|пид[оа]?р|бля[дт]|сучк|сук[аиуе]|"
     r"dick|puss(?:y|ies)|cunt|cock|penis|vagin|fuck|whore|slut)\w*", re.I)
 ZWSP = "\u200b"
@@ -134,8 +127,8 @@ class Painter:
 
     @staticmethod
     def without_reasoning(writer_name: str, cfg: dict[str, Any], params: dict[str, Any], providers: dict[str, Any]) -> list[fallback.Attempt]:
-        """The writer tries again with no reasoning: no `reasoning_effort` (Mistral then answers directly; it 422s on
-        `reasoning: {}`), and OpenRouter, which reasons by default, gets `reasoning: {enabled: false}`."""
+        """Build fallback attempts with reasoning disabled: drops `reasoning_effort` and sends `reasoning: {enabled: false}`
+        for OpenRouter endpoints (which reason by default)."""
         plain = {k: v for k, v in params.items() if k != "reasoning_effort"}
         fallback_params = {k: v for k, v in (cfg.get("writer_fallback_params") or {}).items() if k not in ("reasoning_effort", "reasoning")}
         if fallback.is_openrouter(cfg.get("writer_fallback"), providers):
@@ -224,7 +217,7 @@ async def draw(request: str, messages: list[dict[str, Any]], lang: str, user_id:
         viewer.stage("draw", "running", step="generate", prompt=plan["prompt"], aspect_ratio=plan.get("aspect_ratio"), caption=plan.get("caption"))
         result["image"], result["media_type"] = await asyncio.wait_for(painter.generate(plan["prompt"], plan.get("aspect_ratio", "1:1")), cfg.get("image_timeout", 60))
     except ModerationError as e:
-        # its own note, so they rephrase instead of asking the same thing again (4 times in a row on 2026-11-22)
+        # Dedicated note so users rephrase instead of repeating the blocked request
         logging.warning(f"Imagegen: blocked by the image model ({e})")
         result["note"] = notes["blocked"]
         viewer.stage("draw", "done", refused="moderation", error=str(e), note=result["note"])

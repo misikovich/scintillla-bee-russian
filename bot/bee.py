@@ -1,12 +1,9 @@
-"""Scintilla on DeepSeek v4.1 Flash (via OpenRouter), so she answers for real (see SCINTILLA.md). Used for the models in
-`bee_models`. The model buzzes on its own, from buzzing examples, as a teasing old buddy who knows who's who in the chat.
+"""Scintilla persona and prompt builder for models in `bee_models`.
 
-What the prompt is built on (tested 2026-11-11):
-- Examples go in as earlier chat turns, not inside the system prompt (there a model copies them word for word and loops).
-- Separate Russian and English prompts and examples: mixed ones make her answer Russian with English bits.
-- The persona, names in user turns, and the speaker hint against one person's insults spilling over.
-
-MiniCPM5-2B (a two-stage style: plain reply, buzzing added by code) was removed on 2026-11-12.
+Prompt design invariants:
+- Few-shot buzzing examples go in as chat turns, not inside the system prompt (there models copy them verbatim and loop).
+- Separate Russian and English prompts and examples: mixed ones leak English into Russian replies.
+- User turns are formatted as "Name: text", paired with a conditional speaker hint so one person's insults don't spill over.
 """
 
 import io
@@ -15,16 +12,13 @@ from typing import Any
 
 from PIL import Image
 
-from satellite import text_of  # with images llmcord sends a message as a list of parts: one text part, then image_url parts
+from .satellite import text_of  # with images llmcord sends a message as a list of parts: one text part, then image_url parts
 
 CYRILLIC_RE = re.compile(r"[а-яё]", re.IGNORECASE)
 LATIN_RE = re.compile(r"[a-z]", re.IGNORECASE)
 
-# The model buzzes itself. Persona: an old buddy who teases (from the owner's "охреневший кореш" prompt, toned
-# down on 2026-11-11: hard and swearing only when someone is rude to her), still buzzing in every phrase and scared of
-# slippers/jars/nets. User turns are "Nick: text" (prepare() adds the author's name); the examples
-# have names too, and her reply uses the name in about a third of them. Without names in the examples she named people in
-# 56% of replies, with names only in the user turns in 2%; a rule in the prompt ("now and then") changed nothing
+# User turns are "Nick: text" (prepare() adds the author's name); examples include names too so name frequency
+# comes from examples rather than system prompt rules.
 PROMPTS = {
     "ru": dict(
         system=(
@@ -69,9 +63,8 @@ PROMPTS = {
     ),
 }
 
-# A system note right before the newest message, so one person's insults don't spill over to the next person
-# (a real chat on 2026-11-11: after one person's insults she snapped at everyone in the reply chain, "йоу" -> "чё хотел-то?").
-# Conditional on purpose: a keyword-based "they're not rude" made her sweet to insults the keywords miss
+# System note right before the newest message so one person's insults don't spill over to the next person.
+# Conditional on purpose: keyword-based "they're not rude" checks made her sweet to insults the keywords missed.
 SPEAKER_HINTS = {
     "ru": "Сейчас пишет {name}. Отвечай {name} на его сообщение. Чужие наезды на {name} не переноси: если {name} не хамит тебе, будь с {name} дружелюбной.",
     "en": "Now {name} is writing. Answer {name}'s message. Don't take anyone else's rudeness out on {name}: if {name} isn't rude to you, be friendly to {name}.",
@@ -90,11 +83,8 @@ URL_RE = re.compile(r"https?://\S+")
 
 
 def still_image(data: bytes, content_type: str, max_side: int = 1024, max_bytes: int = 512 << 10) -> tuple[bytes, str]:
-    """An image the model takes: a small JPEG. An animated GIF becomes its middle frame (Mistral 400s on animated GIFs, and a
-    16 MB one took it 23-33 s to refuse, 2026-11-21). Anything else that isn't already a small JPEG is scaled down and
-    re-encoded: her own 1344 px drawings come as 1.4 MB WEBP, which took Mistral 18-20 s (past `read_timeout`, so every
-    follow-up on a drawing fell back to OpenRouter); as a 1024 px JPEG it's 1.5-2 s and the text on it still reads.
-    Anything Pillow can't read is passed as is."""
+    """Normalize an image for vision models: animated GIFs become their middle frame, and anything other than a small
+    JPEG is resized to <= max_side and re-encoded as JPEG. Unreadable bytes are returned unchanged."""
     try:
         img = Image.open(io.BytesIO(data))
         animated = getattr(img, "is_animated", False)
@@ -131,10 +121,8 @@ def clean_user_text(text: str) -> str:
 # Users' messages come as "Name: text"; now and then she starts her own reply with her name the same way
 SPEAKER_RE = re.compile(r"^\s*\**\s*(?:Сцинтилла|Scintilla)\s*(?::\s*\**|\**\s*:)\s*", re.I)
 
-# With a drawing attached she sometimes adds a markdown image of her own, a made-up link ("![бззз](https://oaidalleapi...)",
-# 4 times by 2026-11-21, copied from her earlier reply once it's in the chain); Discord shows it as text.
-# She can also narrate attaching the image or add a fake bracketed/parenthesized caption ("[Изображение: ...]",
-# "*бззз прикрепляет картинку*"), which similarly propagates across follow-up turns in the chain.
+# Strip made-up markdown image links, fake bracketed/parenthesized captions, and attachment narration
+# so they don't show up as raw text or propagate across follow-up turns in the chain.
 MD_IMAGE_RE = re.compile(r"!\[[^\]\n]*\](?:\([^)\s]*\)?)?")
 ATTACH_ACTION_RE = re.compile(
     r"\*[^*\n]{0,40}(?:прикрепля\w*|прикрепил\w*|(?:кидает|кинула)\b|attach\w*|sends?)[^*\n]{0,30}"
@@ -146,8 +134,7 @@ FAKE_IMAGE_RE = re.compile(
     r"|\(\s*(?:картинка|изображение|image|picture)\s*:[^)\n]{10,}\)?",
     re.I,
 )
-# OpenRouter's DeepSeek (the fallback) adds a caption of the drawing in Chinese ("*图片：五个男生在挥手...*") and once the
-# writer's JSON ("```json {"prompt": ...}```"), 2026-12-04; it then spread to follow-ups like the rest.
+# Also strip hallucinated CJK image captions and fenced prompt-writer JSON blocks before they spread to follow-ups.
 CJK_CAPTION_RE = re.compile(r"\*[^*\n]*[\u3040-\u30ff\u3400-\u9fff\uff01-\uff5e][^*\n]*\*")
 PROMPT_JSON_RE = re.compile(r"```(?:json)?\s*\{[^`]*?\"(?:prompt|caption|aspect_ratio)\"[^`]*?\}\s*```", re.I)
 
@@ -162,9 +149,28 @@ def strip_fake_images(text: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", text).strip()
 
 
+EM_DASH_LEAD_RE = re.compile(r"(?:^|(?<=\n))[ \t]*—+(?:[ \t]*—+)*[ \t]*")
+EM_DASH_TRAIL_RE = re.compile(r"[ \t]*—+(?:[ \t]*—+)*[ \t]*(?=$|\n)")
+EM_DASH_AFTER_PUNCT_RE = re.compile(r"([,;.!?…])[ \t]*—+(?:[ \t]*—+)*[ \t]*")
+EM_DASH_BEFORE_PUNCT_RE = re.compile(r"[ \t]*—+(?:[ \t]*—+)*[ \t]*(?=[,;.!?…])")
+EM_DASH_RE = re.compile(r"[ \t]*—+(?:[ \t]*—+)*[ \t]*")
+
+
+def replace_em_dashes(text: str) -> str:
+    """Replace em dashes with commas, avoiding double punctuation or stray leading/trailing commas."""
+    if "—" not in text:
+        return text
+    text = EM_DASH_LEAD_RE.sub("", text)
+    text = EM_DASH_TRAIL_RE.sub("", text)
+    text = EM_DASH_AFTER_PUNCT_RE.sub(r"\1 ", text)
+    text = EM_DASH_BEFORE_PUNCT_RE.sub("", text)
+    return EM_DASH_RE.sub(", ", text)
+
+
 def guard(text: str) -> str:
-    """Cut down loops, drop a "Сцинтилла:" label at the start of her reply and fake image placeholders."""
+    """Cut down loops, drop a "Сцинтилла:" label at the start of her reply, fake image placeholders, and em dashes."""
     text = strip_fake_images(SPEAKER_RE.sub("", text))
+    text = replace_em_dashes(text)
     text = CHAR_RUN_RE.sub(lambda m: m.group(1) * 8, text)
     return CHUNK_RUN_RE.sub(lambda m: m.group(1) * 3, text).strip()
 
@@ -202,7 +208,7 @@ def prepare(
     for msg in messages:
         images = [part for part in msg["content"] if part.get("type") == "image_url"] if isinstance(msg["content"], list) else []
         text = text_of(msg["content"])
-        text = strip_fake_images(text) if msg["role"] == "assistant" else clean_user_text(text)
+        text = replace_em_dashes(strip_fake_images(text)) if msg["role"] == "assistant" else clean_user_text(text)
         if not text:
             if not images:
                 continue

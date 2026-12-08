@@ -95,7 +95,7 @@
   <path class="wa" d="M170 390 V406" marker-end="url(#ma)"/>
   <rect class="card" x="64" y="408" width="212" height="46" rx="10"/>
   <text class="ink l" x="170" y="428" text-anchor="middle">Image model</text>
-  <text class="mute xs" x="170" y="444" text-anchor="middle">OpenRouter Images, free → paid</text>
+  <text class="mute xs" x="170" y="444" text-anchor="middle">OpenRouter Images API</text>
 
   <rect class="p-blue" x="308" y="308" width="244" height="160" rx="14"/>
   <text class="tb hd" x="324" y="331">Web search</text>
@@ -111,7 +111,7 @@
   <!-- 3. Scintilla -->
   <rect class="bee" x="612" y="176" width="356" height="376" rx="16"/>
   <text class="tg hd" x="628" y="199">Scintilla <tspan class="mute xs" font-weight="400">· the chat model, in character</tspan></text>
-  <text class="mute xs" x="628" y="221">her prompt, built fresh every reply (bee.py):</text>
+  <text class="mute xs" x="628" y="221">her prompt, built fresh every reply (bot/bee.py):</text>
 
   <rect class="card" x="628" y="236" width="324" height="44" rx="8"/>
   <text class="ink lb" x="642" y="254">Persona</text>
@@ -134,7 +134,7 @@
   <text class="mute xs" x="642" y="478">what she drew, or why she didn't</text>
 
   <rect class="green" x="628" y="498" width="324" height="38" rx="8"/>
-  <text class="tg lb" x="790" y="522" text-anchor="middle">DeepSeek v4.1 Flash answers as her</text>
+  <text class="tg lb" x="790" y="522" text-anchor="middle">Chat model answers as her</text>
 
   <!-- Satellite -> Scintilla -->
   <path class="wb" d="M536 431 H590 V362 H626" marker-end="url(#mb)"/>
@@ -150,5 +150,5 @@
 
   <!-- Footer -->
   <rect class="foot" x="32" y="652" width="936" height="36" rx="10"/>
-  <text class="mute s" x="500" y="674" text-anchor="middle">Every model call can fall back to another provider (fallback.py)  ·  a live viewer records every turn (viewer.py)</text>
+  <text class="mute s" x="500" y="674" text-anchor="middle">Every model call can fall back to another provider (bot/fallback.py)  ·  a live viewer records every turn (bot/viewer.py)</text>
 </svg>

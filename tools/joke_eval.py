@@ -5,11 +5,11 @@ A standalone aiohttp web app for comparing system prompts and LLM models on joke
 - Computes automatic comedy heuristics (brevity, meta-preamble/explanation bloat, stock cliché detection, cross-sample repetition)
 - Supports Blind Pairwise Arena voting (with Same-Model / Same-Prompt isolation modes) and Elo ratings
 - Supports Human rubric scoring and automated LLM-as-Judge rubric scoring (Funniness, Originality, Timing, Adherence)
-- Reuses providers and env vars from config.yaml + .env (cliproxy, openrouter, or any OpenAI-compatible provider)
+- Reuses providers and env vars from config.yaml + .env (venice, openrouter, or any OpenAI-compatible provider)
 - Persists workspace configs and benchmark runs in data/joke_eval/
 
 Run:
-    .venv/bin/python joke_eval.py [--host 127.0.0.1] [--port 8771]
+    .venv/bin/python tools/joke_eval.py [--host 127.0.0.1] [--port 8771]
 """
 
 from __future__ import annotations
@@ -27,6 +27,7 @@ import math
 import os
 import random
 import re
+import sys
 import time
 from typing import Any
 import uuid
@@ -46,9 +47,12 @@ logging.basicConfig(
 log = logging.getLogger("joke_eval")
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+REPO_ROOT = os.path.dirname(BASE_DIR)
+if REPO_ROOT not in sys.path:
+    sys.path.insert(0, REPO_ROOT)
 HTML_PATH = os.path.join(BASE_DIR, "joke_eval.html")
-DEFAULT_CONFIG_PATH = os.path.join(BASE_DIR, "config.yaml")
-DEFAULT_DATA_DIR = os.path.join(BASE_DIR, "data", "joke_eval")
+DEFAULT_CONFIG_PATH = os.path.join(REPO_ROOT, "config.yaml")
+DEFAULT_DATA_DIR = os.path.join(REPO_ROOT, "data", "joke_eval")
 
 RUBRIC_DIMS = ("funniness", "originality", "timing", "adherence")
 
@@ -1284,9 +1288,9 @@ def make_app(store: EvalStore) -> web.Application:
 
     async def api_import_bee_prompts(request: web.Request) -> web.Response:
         try:
-            import bee  # local repo module
+            from bot import bee
         except Exception as e:
-            return web.json_response({"error": f"Could not import bee.py: {e}"}, status=400)
+            return web.json_response({"error": f"Could not import bot/bee.py: {e}"}, status=400)
 
         existing = {s["id"] for s in store.workspace["system_prompts"]}
         added = []
@@ -1298,7 +1302,7 @@ def make_app(store: EvalStore) -> web.Application:
             item = {
                 "id": sp_id,
                 "name": label,
-                "description": f"Imported directly from bee.py PROMPTS[{lang!r}] with few-shot buzzing examples.",
+                "description": f"Imported directly from bot/bee.py PROMPTS[{lang!r}] with few-shot buzzing examples.",
                 "lang": lang,
                 "system": p["system"],
                 "examples": [[u, a] for u, a in p["examples"]],

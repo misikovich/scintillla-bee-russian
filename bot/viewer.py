@@ -1,20 +1,17 @@
-"""Viewer: a read-only live page of what she's doing, for the owner (see
-SCINTILLA.md). Each reply is a "turn" with stages, shown top to bottom with a timing bar each:
+"""Viewer: a read-only live page of what she's doing. Each reply is a "turn" with stages shown with timing bars:
 
     received -> chain -> satellite (route, search, summarize) -> draw -> prompt -> model -> reply
 
 llmcord.py, satellite.py and imagegen.py call stage(); the current turn is a ContextVar set by begin() in on_message,
-so the calls are no-ops outside a turn (tests) and need no extra arguments. call() records one API call
-(model, time, token usage, raw reply) in the current turn. Images (data: URLs) are named by a hash of their bytes and
-served at /img/<name> instead of being sent inline. The page keeps the last `turns` turns and `logs` log lines.
+so calls are no-ops outside a turn. call() records each API call (model, ms, token usage, raw reply/error). Images
+(data: URLs) are hash-named and served at /img/<name>.
 
-Recording (`record_dir`): each finished turn is appended as one JSON line to <record_dir>/turns-YYYY-MM-DD.jsonl (UTC
-date) with everything the page shows (info, stages with data and timings, sub-step times, API calls, its log lines);
-every log line goes to log-YYYY-MM-DD.jsonl; images are saved once as images/<name>. After a restart the page reloads
-the last turns and log lines from there. Nothing is deleted. `python viewer.py stats [record_dir] [days]` summarizes it.
+Recording (`record_dir`): finished turns append to <record_dir>/turns-YYYY-MM-DD.jsonl (UTC), logs to
+log-YYYY-MM-DD.jsonl, and images to images/<name>. On startup, recent turns/logs reload from disk; `keep_days` prunes
+expired JSONL files and unreferenced images. `python bot/viewer.py stats [record_dir] [days]` summarizes recorded turns.
 
-`viewer:` in config.yaml (read at startup): port, host (127.0.0.1 unless set; docker-compose sets VIEWER_HOST=0.0.0.0 and
-publishes the port on the host's 127.0.0.1 only), record_dir. Delete the block to turn it all off.
+`viewer:` in config.yaml (read at startup): port, host (default 127.0.0.1; Docker binds 127.0.0.1:8770), record_dir,
+keep_days. Delete the block to disable.
 """
 
 import asyncio
@@ -458,7 +455,7 @@ async def serve(cfg: dict[str, Any] | None, get_state: Callable[[], dict[str, An
     logging.info(f"Viewer on http://{host}:{port}" + (f", recording to {os.path.abspath(record_dir)}" if record_dir else ""))
 
 
-# --- stats: python viewer.py stats [record_dir] [days] ---
+# --- stats: python bot/viewer.py stats [record_dir] [days] ---
 
 def stats(directory: str = "data", days: int = 7) -> None:
     """Prints what the recorded turns of the last `days` days say about speed, tokens and what she did."""
@@ -515,5 +512,5 @@ def stats(directory: str = "data", days: int = 7) -> None:
 
 if __name__ == "__main__":
     if sys.argv[1:2] != ["stats"]:
-        sys.exit("usage: python viewer.py stats [record_dir] [days]")
+        sys.exit("usage: python bot/viewer.py stats [record_dir] [days]")
     stats(*sys.argv[2:3], *[int(d) for d in sys.argv[3:4]])

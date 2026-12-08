@@ -5,13 +5,18 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import sys
 import tempfile
 import unittest
 
 from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase
 
-import joke_eval
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if REPO_ROOT not in sys.path:
+    sys.path.insert(0, REPO_ROOT)
+
+from tools import joke_eval
 
 
 class UnitTests(unittest.TestCase):

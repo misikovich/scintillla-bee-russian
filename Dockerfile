@@ -12,10 +12,12 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
-# Copy from least- to most-frequently changed so edits to bee.py/config.yaml reuse earlier layers
+# Copy from least- to most-frequently changed so edits to bot/bee.py or config.yaml reuse earlier layers
 COPY sounds/ ./sounds/
-COPY llmcord.py fallback.py satellite.py imagegen.py viewer.py voice.py viewer.html ./
-COPY bee.py config.yaml ./
+COPY llmcord.py ./
+COPY bot/__init__.py bot/fallback.py bot/satellite.py bot/imagegen.py bot/viewer.py bot/voice.py bot/viewer.html ./bot/
+COPY bot/bee.py ./bot/
+COPY config.yaml ./
 
 # PID 1 in Linux ignores uncaught SIGTERM (waiting 10 s for SIGKILL); llmcord.py catches SIGINT cleanly via asyncio.run()
 STOPSIGNAL SIGINT

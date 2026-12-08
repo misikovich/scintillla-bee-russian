@@ -1502,7 +1502,7 @@ function renderLibrarySub() {
 
   if (state.setupSub === "prompts") {
     actions.innerHTML = `
-      <button class="sm" id="btn-imp-bee">🐝 Import Scintilla (bee.py)</button>
+      <button class="sm" id="btn-imp-bee">🐝 Import Scintilla (bot/bee.py)</button>
       <button class="sm primary" id="btn-add-sp">+ Add System Prompt</button>`;
     body.innerHTML = ws.system_prompts.map((sp, i) => `
       <div class="lib-item" data-sp-idx="${i}">

@@ -7,7 +7,7 @@ status_message: bzz~
 
 # Short histories keep her on topic
 max_text: 2000
-# She sees images (DeepSeek v4.1 Flash takes them); older ones in the reply chain are sent again with every reply
+# Images per message (when the model supports vision); older ones in the reply chain are sent again with every reply
 max_images: 2
 # ...but at most this many in the whole reply chain (the newest first), so a long chain doesn't resend a pile of pictures
 max_chain_images: 2
@@ -24,7 +24,7 @@ history_since: "2026-11-11T22:41:50+00:00"
 min_reply_delay: 3
 allow_dms: true
 
-# bee.py writes user turns as "Name: text" itself; "<@ID>: " prefixes would only add noise
+# bot/bee.py writes user turns as "Name: text" itself; "<@ID>: " prefixes would only add noise
 prefix_user_ids: false
 
 # Let other bots talk to her, but only when they @mention her in the message text
@@ -71,11 +71,9 @@ models:
       enabled: false
     read_timeout: 10
 
-  # DeepSeek v4.1 Flash through OpenRouter (since 2026-12-04; Mistral's API via CLIProxyAPI before that, dropped after
-  # it took 18-20 s on images). OpenRouter picks the provider (by the account's routing setting, the fastest) and
-  # moves on to another when one errors; ~0.5 s per reply. ":vision" tells llmcord the model takes images (stripped before the API call).
-  # OpenRouter reasons by default, which would eat max_tokens, so reasoning is off.
-  # fallback / fallback_params (fallback.py): another model for when this one fails before the first chunk; unset
+  # ":vision" tells llmcord the model takes images (stripped before the API call).
+  # OpenRouter reasons by default, which eats max_tokens, so reasoning is off.
+  # Optional fallback / fallback_params (bot/fallback.py) for failover before the first chunk.
   openrouter/deepseek/deepseek-v4.1-flash-1017:vision:
     temperature: 0.7
     # room for a long answer (code, a list) so it isn't cut mid-sentence; her prompt and examples keep casual replies short
@@ -86,7 +84,7 @@ models:
     # then retries (twice), which OpenRouter may route to another provider. 60 s if unset
     read_timeout: 10
 
-# Satellite ("dynamic context", satellite.py): before she answers, this model decides whether the newest message needs a
+# Satellite ("dynamic context", bot/satellite.py): before she answers, this model decides whether the newest message needs a
 # web search; if so it summarizes the results into a note for her reply. Within `timeout` seconds or she answers without
 # it. Delete the block to turn it off. Bee models only.
 # search: tavily (TAVILY_API_KEY), exa (EXA_API_KEY) or searxng (the searxng service in docker-compose.yaml, no key)
@@ -99,7 +97,7 @@ satellite:
   params:
     reasoning:
       enabled: false
-  # optional: `fallback` (and `fallback_params`, merged over params) for when `model` fails (fallback.py)
+  # optional: `fallback` (and `fallback_params`, merged over params) for when `model` fails (bot/fallback.py)
   search: tavily
   search_api_key_env: TAVILY_API_KEY
   searxng_url: http://searxng:8080
@@ -110,7 +108,7 @@ satellite:
   # seconds each call to `model` may take before it's retried (or falls back)
   attempt_timeout: 3
 
-# Image generation (imagegen.py): when the satellite's router sees a request to draw (or to change a picture), `writer`
+# Image generation (bot/imagegen.py): when the satellite's router sees a request to draw (or to change a picture), `writer`
 # (a vision model, low reasoning) writes the image prompt from the request, the chat and the attached pictures, `model`
 # draws it (OpenRouter's Images API) and the picture goes with her reply. Text-to-image only: a change to a picture is a
 # redraw from its description. Needs `satellite:`. Delete the block to turn it off. Bee models only.
@@ -131,10 +129,7 @@ imagegen:
   writer_read_timeout: 15
   writer_timeout: 30
   model: openrouter_images/recraft/recraft-v4.1-flash-v2
-  # optional: a model tried first for every picture (e.g. a `:free` one), `model` draws when it fails.
-  # OpenRouter dropped recraft-v4.1-flash-v2:free (404) in 2026-11
-  # free_model: openrouter_images/recraft/...:free
-  # free_timeout: 20
+  # optional: free_model / free_timeout tried before `model`
   image_timeout: 60
   # used when the request names no style
   style: a hyperrealistic photo, real camera, real light, detailed skin, hair, fur and fabric textures, shallow depth of field.
@@ -142,11 +137,11 @@ imagegen:
   per_user_per_hour: 30
 
 # Threatened with a slipper, swatter, jar, net or bug spray (the satellite's router decides), she sends this sound as a
-# voice message instead of a text reply. Ogg/Opus with a .json next to it: `python voice.py sounds/panic.mp3` makes both.
+# voice message instead of a text reply. Ogg/Opus with a .json next to it: `python bot/voice.py sounds/panic.mp3` makes both.
 # Needs `satellite:`. Delete the line to turn it off (she answers with text then). Bee models only
 panic_sound: sounds/panic.ogg
 
-# Viewer (viewer.py): a live page of each reply (chain, satellite, drawing, prompt, model, reply) and the log. Read at
+# Viewer (bot/viewer.py): a live page of each reply (chain, satellite, drawing, prompt, model, reply) and the log. Read at
 # startup. host: 127.0.0.1 unless set (docker-compose sets VIEWER_HOST=0.0.0.0 and publishes the port on the host's
 # 127.0.0.1 only). Delete the block to turn it off
 viewer:
@@ -154,15 +149,15 @@ viewer:
   host_env: VIEWER_HOST
   # Every finished reply (all steps, data, timings, API calls with tokens, its log lines) to <dir>/turns-YYYY-MM-DD.jsonl,
   # every log line to log-YYYY-MM-DD.jsonl, pictures to images/; the page reloads from it after a restart.
-  # Chats are kept in it, so see keep_days. `python viewer.py stats data 7` sums it up. Delete the line to stop recording
+  # Chats are kept in it, so see keep_days. `python bot/viewer.py stats data 7` sums it up. Delete the line to stop recording
   record_dir: data
-  # Recorded files older than this many days are deleted (data/ was never cleaned before). Delete the line to keep everything
+  # Recorded files older than this many days are deleted. Delete the line to keep everything
   keep_days: 30
 
-# Models that get Scintilla's prompt and examples (bee.py); system_prompt is skipped for them
+# Models that get Scintilla's prompt and examples (bot/bee.py); system_prompt is skipped for them
 bee_models:
   - venice/glm-5-3-flash-uncensored:vision
   - openrouter/deepseek/deepseek-v4.1-flash-1017:vision
 
-# Unused: bee_models get their system prompt from bee.py
+# Unused: bee_models get their system prompt from bot/bee.py
 system_prompt:

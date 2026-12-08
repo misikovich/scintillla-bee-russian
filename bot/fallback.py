@@ -12,7 +12,7 @@ from typing import Any, AsyncIterator, Callable
 
 from openai import AsyncOpenAI, Timeout
 
-import viewer
+from . import viewer
 
 # (client, model id at that provider, extra_body)
 Attempt = tuple[AsyncOpenAI, str, dict[str, Any] | None]

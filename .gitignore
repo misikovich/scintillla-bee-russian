@@ -5,9 +5,18 @@
 !.gitignore
 
 !*.md
-!*.py
-!viewer.html
-!joke_eval.html
+!llmcord.py
+
+!bot/
+!bot/*.py
+!bot/viewer.html
+
+!tools/
+!tools/*.py
+!tools/joke_eval.html
+
+!tests/
+!tests/*.py
 
 !Dockerfile
 !.dockerignore

@@ -15,12 +15,7 @@ from dotenv import load_dotenv
 import httpx
 import yaml
 
-import bee
-import fallback
-import imagegen
-import satellite
-import viewer
-import voice
+from bot import bee, fallback, imagegen, satellite, viewer, voice
 
 load_dotenv()
 
@@ -451,7 +446,7 @@ async def reply_to(new_msg: discord.Message, config: dict[str, Any], received_at
     try:
         async with new_msg.channel.typing():
             async for chunk in fallback.stream(model_tries, **openai_kwargs):
-                usage = viewer.usage(chunk) or usage  # Mistral sends it with the last chunk
+                usage = viewer.usage(chunk) or usage  # some providers send usage on the final chunk
                 if finish_reason != None:
                     break
 
@@ -461,7 +456,7 @@ async def reply_to(new_msg: discord.Message, config: dict[str, Any], received_at
                 finish_reason = choice.finish_reason
 
                 prev_content = curr_content or ""
-                # Text parts only: Mistral's reasoning models (GLM) stream "thinking" parts as lists
+                # Text parts only: some reasoning models stream "thinking" parts as lists
                 curr_content = satellite.text_of(choice.delta.content)
 
                 new_content = prev_content if finish_reason == None else (prev_content + curr_content)

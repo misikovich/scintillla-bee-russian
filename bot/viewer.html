@@ -451,7 +451,7 @@ function renderLogs() {
 
 function renderState() {
   $("s-ready").textContent = state.ready ? state.user || "ready" : "connecting";
-  $("s-model").textContent = (state.model || "?").replace(/^cliproxy\/mistral\//, "").replace(/:vision$/, "");
+  $("s-model").textContent = (state.model || "?").replace(/:vision$/, "");
   $("s-lat").textContent = state.latency_ms != null ? `${state.latency_ms} ms` : "–";
   $("s-up").textContent = state.started_at ? dur(state.now - state.started_at) : "–";
   $("s-nodes").textContent = state.msg_nodes ?? "–";

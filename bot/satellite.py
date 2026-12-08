@@ -24,8 +24,7 @@ from typing import Any
 
 import httpx
 
-import fallback
-import viewer
+from . import fallback, viewer
 
 ROUTER_PROMPT = """You decide whether a Discord chat bot needs a web search before replying to the NEWEST message. Today is {date}.
 The bot is a language model whose knowledge stops a year or more ago. It knows well: general knowledge, science, history, \
@@ -107,8 +106,8 @@ def recover_router_json(reply: str) -> dict[str, Any] | None:
 
 
 def text_of(content: Any) -> str:
-    """Message text from a chat completion: a string, or (Mistral's reasoning models, e.g. GLM) a list of parts where
-    only the "text" ones are the answer and "thinking" ones are dropped."""
+    """Message text from a chat completion: a string, or a list of parts where only "text" parts are kept and
+    "thinking" parts are dropped."""
     if isinstance(content, str):
         return content
     return "".join(part.get("text") or "" for part in content or [] if isinstance(part, dict) and part.get("type") == "text")
